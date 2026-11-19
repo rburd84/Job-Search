@@ -146,7 +146,7 @@ class Company(BaseEntity):
         return self._name
 
     @property
-    def normalize_name(self) -> str:
+    def normalized_name(self) -> str:
         return re.sub(r"\s+", " ", self._name.lower()).strip()
 
     @property
