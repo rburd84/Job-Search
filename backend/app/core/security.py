@@ -38,6 +38,7 @@ def verify_password(raw_password: str, stored_hash: str) -> bool:
         expected = base64.b64decode(digest_b64.encode("ascii"))
         actual = hashlib.scrypt(raw_password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1)
         return hmac.compare_digest(actual, expected)
+    
     if _pwd_hasher is not None:
         return _pwd_hasher.verify(raw_password, stored_hash)
     return False
