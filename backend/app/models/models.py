@@ -31,23 +31,25 @@ class User(BaseModel):
         default=UserRole.SEEKER,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now,
+                                                 onupdate=utc_now)
 
-    resumes: Mapped[list["Resume"]] = relationship(back_populates="user", cascade="all, delete_orphan")
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    applications: Mapped[list["JobApplication"]] = relationship(back_populates="users", cascade="all, delete-orphan")
 
-    applications: Mapped[list["JobApplication"]] = relationship(back_populates="user", cascade="all, delete_orphan")
 
-
- class Resume(BaseModel):
+class Resume(BaseModel):
     __tablename__ = "resumes"
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
+                                          nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now,
+                                                 nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="resumes")
 
@@ -62,18 +64,22 @@ class Company(BaseModel):
     domain_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now,
+                                                 nullable=False)
 
     applications: Mapped[list["JobApplication"]] = relationship(back_populates="company")
-    research: Mapped[list["CompanyResearch"]] = relationship(back_populates="company", uselist=False, cascade="all, delete-orphan")
+    research: Mapped[list["CompanyResearch"]] = relationship(back_populates="company", uselist=False,
+                                                             cascade="all, delete-orphan")
 
 
 class JobApplication(BaseModel):
     __tablename__ = "job_applications"
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False)
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
+                                          nullable=False, index=True)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"),
+                                             nullable=False)
     job_title: Mapped[str] = mapped_column(String(200), nullable=False)
     location: Mapped[str | None] = mapped_column(String(150), nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -123,7 +129,7 @@ class ApplicationStageHistory(BaseModel):
 class CompanyResearch(BaseModel):
     __tablename__ = "company_research"
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), unique=True, nullable=False
     )
@@ -131,7 +137,8 @@ class CompanyResearch(BaseModel):
     prep_questions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now,
+                                                 nullable=False)
 
     company: Mapped["Company"] = relationship(back_populates="research")
 
@@ -139,7 +146,7 @@ class CompanyResearch(BaseModel):
 class Optimization(BaseModel):
     __tablename__ = "optimization"
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     application_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("job_applications.id", ondelete="CASCADE"), nullable=False, index=True
     )

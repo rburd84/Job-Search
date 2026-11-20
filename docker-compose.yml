@@ -1,12 +1,13 @@
 services:
   postgres:
-    image: postgres:latest
+    image: postgres:16-alpine
     container_name: jobcrm-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: jobcrm
       POSTGRES_DB: jobcrm_dev_password
       POSTGRES_PASSWORD: jobcrm_db
+      POSTGRES_HOST_AUTH_METHOD: trust
     ports:
       - "5432:5432"
     volumes:
@@ -24,7 +25,9 @@ services:
     container_name: jobcrm_backend
     restart: unless-stopped
     env_file:
-      - ./backend/.env.example
+      - ./backend/.env
+    volumes:
+      - ./backend/alembic/versions:/app/alembic/versions
     environment:
       DATABASE_URL: postgresql+asyncpg://jobcrm:jobcrm_dev_password@postgres:5432/jobcrm_db
       ALEMBIC_DATABASE_URL: postgresql+psycopg://jobcrm:jobcrm_dev_password@postgres:5432/jobcrm_db
