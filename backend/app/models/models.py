@@ -35,7 +35,7 @@ class User(BaseModel):
                                                  onupdate=utc_now)
 
     resumes: Mapped[list["Resume"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    applications: Mapped[list["JobApplication"]] = relationship(back_populates="users", cascade="all, delete-orphan")
+    applications: Mapped[list["JobApplication"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class Resume(BaseModel):
@@ -102,7 +102,9 @@ class JobApplication(BaseModel):
         back_populates="application", cascade="all, delete-orphan", order_by="ApplicationStageHistory.changed_at"
     )
     artifacts: Mapped[list["Optimization"]] = relationship(
-        back_populates="application", cascade="all, delete-orphan"
+        "Optimization",
+        back_populates="application",
+        cascade="all, delete-orphan"
     )
 
 
@@ -159,4 +161,7 @@ class Optimization(BaseModel):
     cover_letter_draft: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
-    application: Mapped["JobApplication"] = relationship(back_populates="optimization")
+    application: Mapped["JobApplication"] = relationship(
+        "JobApplication",
+        back_populates="artifacts"
+    )

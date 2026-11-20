@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth
+from app.api.v1 import auth, resumes
 from app.core.config import settings
 
 
@@ -21,6 +21,7 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(auth.router, prefix="/api/v1")
+    application.include_router(resumes.router, prefix="/api/v1")
 
     @application.get("/health", tags=["Health"])
     async def health_check() -> dict[str, str]:
