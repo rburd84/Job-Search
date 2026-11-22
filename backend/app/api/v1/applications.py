@@ -98,14 +98,15 @@ async def _fetch_filtered_rows(
 @router.get("/", response_model=ApplicationListResponse)
 async def list_applications(
         q: str | None = Query(default=None, description="Search term for title, company, or location"),
+        search: str | None = Query(default=None, description="Search keyword alias"),
         stage: ApplicationStage | None = None,
-        search: str | None = None,
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         claims: dict = Depends(get_current_user_claims),
         db: AsyncSession = Depends(get_db_session),
 ) -> ApplicationListResponse:
     user_id = UUID(claims["sub"])
+    query_term = q or search
 
     # Query all apps
     base_stmt = (
@@ -128,11 +129,12 @@ async def list_applications(
 
     if stage:
         query = query.where(JobApplicationModel.stage == stage)
-    if search:
+    if query_term and query_term.strip():
+        term = f"%{query_term.strip().lower()}%"
         query = query.join(JobApplicationModel.company).where(
-            JobApplicationModel.job_title.ilike(f"%{search}%")
-            | CompanyModel.name.ilike(f"%{search}%")
-            | JobApplicationModel.location.ilike(f"%{search}%")
+            JobApplicationModel.job_title.ilike(f"%{term}%")
+            | CompanyModel.name.ilike(f"%{term}%")
+            | JobApplicationModel.location.ilike(f"%{term}%")
         )
 
     filtered_resumes = await db.scalars(query.order_by(JobApplicationModel.created_at.desc()))
@@ -147,7 +149,7 @@ async def list_applications(
         metrics=pipeline_metrics,
     )
 
-
+@router.post("", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 @router.post("/", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 async def create_application(
         payload: ApplicationCreateRequest,
