@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -9,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.core.database import get_db_session
 from app.core.security import get_current_user_claims
 from app.domain.entities import Company, InvalidStageTransitionError, \
-    JobApplication, OptimizationArtifact, Resume
+    JobApplication, Resume
 from app.domain.enums import ApplicationStage
 from app.models.models import (
     ApplicationStageHistory as ApplicationStageHistoryModel, Company as CompanyModel,
@@ -19,7 +20,7 @@ from app.schemas.applications import (
     ApplicationCreateRequest, ApplicationListResponse, ApplicationResponse,
     ApplicationUpdateRequest, OptimizeResponse
 )
-from app.services.optimization import OptimizationEngine
+from app.services.optimization import OptimizationEngine, ReportExporter
 
 router = APIRouter(prefix="/applications", tags=["Job Applications"])
 
@@ -93,39 +94,57 @@ async def _fetch_filtered_rows(
     return list((await db.scalars(stmt)).all())
 
 
+@router.get("", response_model=ApplicationListResponse)
 @router.get("/", response_model=ApplicationListResponse)
 async def list_applications(
         q: str | None = Query(default=None, description="Search term for title, company, or location"),
-        stage: ApplicationStage | None = Query(default=None, description="Filter by Application stage"),
-        days: int | None = Query(default=None, ge=1, le=3650, description="Applications created in past N days"),
+        stage: ApplicationStage | None = None,
+        search: str | None = None,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
         claims: dict = Depends(get_current_user_claims),
         db: AsyncSession = Depends(get_db_session),
 ) -> ApplicationListResponse:
     user_id = UUID(claims["sub"])
-    rows = await _fetch_filtered_rows(db, user_id=user_id, stage=stage, days=days)
-    items = [_to_response(row) for row in rows]
 
-    counts = {s.value: 0 for s in ApplicationStage}
-    for item in items:
-        counts[item.stage.value] = counts.get(item.stage.value, 0) + 1
+    # Query all apps
+    base_stmt = (
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(JobApplicationModel.user_id == user_id)
+        .order_by(JobApplicationModel.created_at.desc())
+    )
+    all_resumes = await db.scalars(base_stmt)
+    all_user_apps = all_resumes.all()
 
-    applied_or_later = counts["Applied"] + counts["Interviewing"] + counts["Offer"] + counts["Rejected"]
-    interview_rate = round((counts["Interviewing"] + counts["Offer"]) / max(1, applied_or_later) * 100, 2)
-    offer_rate = round(counts["Offer"] / max(1, applied_or_later) * 100, 2)
+    domain_all = [_to_domain(app) for app in all_user_apps]
+    pipeline_metrics = ReportExporter.calculate_pipeline_metrics(domain_all)
+
+    query = (
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(JobApplicationModel.user_id == user_id)
+    )
+
+    if stage:
+        query = query.where(JobApplicationModel.stage == stage)
+    if search:
+        query = query.join(JobApplicationModel.company).where(
+            JobApplicationModel.job_title.ilike(f"%{search}%")
+            | CompanyModel.name.ilike(f"%{search}%")
+            | JobApplicationModel.location.ilike(f"%{search}%")
+        )
+
+    filtered_resumes = await db.scalars(query.order_by(JobApplicationModel.created_at.desc()))
+    filtered_apps = filtered_resumes.all()
+    total_matching = len(filtered_apps)
+
+    paginated_apps = filtered_apps[offset:offset + limit]
 
     return ApplicationListResponse(
-        total=len(items),
-        items=items,
-        metrics={
-            "total": len(items),
-            "wishlist": counts["Wishlist"],
-            "applied": counts["Applied"],
-            "interviewing": counts["Interviewing"],
-            "offer": counts["Offer"],
-            "rejected": counts["Rejected"],
-            "interview_rate_pct": interview_rate,
-            "offer_rate_pct": offer_rate,
-        },
+        total=total_matching,
+        items=[_to_response(app) for app in paginated_apps],
+        metrics=pipeline_metrics,
     )
 
 
@@ -193,6 +212,35 @@ async def create_application(
         .where(JobApplicationModel.id == model_app.id)
     )
     return _to_response(created)
+
+
+@router.get("/export/csv")
+async def export_applications_csv(
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> Response:
+    user_id = UUID(claims["sub"])
+    stmt = (
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(JobApplicationModel.user_id == user_id)
+        .order_by(JobApplicationModel.created_at.desc())
+    )
+    result = await db.scalars(stmt)
+    model_apps = result.all()
+
+    domain_entities = [_to_domain(app) for app in model_apps]
+
+    exporter = ReportExporter()
+    csv_bytes = exporter.generate_report(domain_entities)
+
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="job_applications_report.csv"'
+        },
+    )
 
 
 @router.patch("/{application_id}", response_model=ApplicationResponse)
@@ -269,7 +317,8 @@ async def delete_application(
 @router.post("/{application_id}/optimize", response_model=OptimizeResponse)
 async def optimize_application(
         application_id: UUID,
-        resume_id: UUID | None = Query(default=None, description="Optional resume ID; defaults to user's primary resume"),
+        resume_id: UUID | None = Query(default=None,
+                                       description="Optional resume ID; defaults to user's primary resume"),
         claims: dict = Depends(get_current_user_claims),
         db: AsyncSession = Depends(get_db_session),
 ) -> OptimizeResponse:
@@ -337,24 +386,3 @@ async def optimize_application(
         tailored_bullets=model_artifact.tailored_bullets,
         cover_letter_draft=model_artifact.cover_letter_draft,
     )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

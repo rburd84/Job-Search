@@ -194,6 +194,52 @@ class ReportExporter:
             "conversion_rate_pct": conversion_rate,
         }
 
+    @classmethod
+    def calculate_pipeline_metrics(cls, applications: list[JobApplication]) -> dict[str, float | int]:
+        if not applications:
+            return {
+                "total_applications": 0,
+                "wishlist_count": 0,
+                "applied_count": 0,
+                "interviewing_count": 0,
+                "offer_count": 0,
+                "rejected_count": 0,
+                "interview_conversion_rate": 0.0,
+                "avg_match_score": 0.0,
+            }
+
+        counts = {
+            "wishlist_count": sum(1 for a in applications if a.stage.value == "Wishlist"),
+            "applied_count": sum(1 for a in applications if a.stage.value == "Applied"),
+            "interviewing_count": sum(1 for a in applications if a.stage.value == "Interviewing"),
+            "offer_count": sum(1 for a in applications if a.stage.value == "Offer"),
+            "rejected_count": sum(1 for a in applications if a.stage.value == "Rejected"),
+        }
+
+        # applications reaching interview or offer stage
+        progressed = counts["interviewing_count"] + counts["offer_count"]
+        # total submitted
+        submitted = (
+            counts["applied_count"]
+            + counts["interviewing_count"]
+            + counts["offer_count"]
+            + counts["rejected_count"]
+        )
+
+        conversion_rate = round((progressed / submitted * 100), 1) if submitted > 0 else 0.0
+
+        # average match score
+        scores = [a.match_score for a in applications if a.match_score is not None]
+        avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
+
+        return {
+            "total_applications": len(applications),
+            **counts,
+            "interview_conversion_rate": conversion_rate,
+            "avg_match_score": avg_score,
+        }
+
+
     def generate_report(self, entities: list[BaseEntity]) -> bytes:
         timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         buffer = io.StringIO()
