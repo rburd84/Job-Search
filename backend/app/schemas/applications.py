@@ -48,3 +48,37 @@ class ApplicationListResponse(BaseModel):
     total: int
     items: list[ApplicationResponse]
     metrics: dict[str, float | int]
+
+
+class OptimizeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    application_id: UUID
+    resume_id: UUID
+    match_score: float
+    missing_keywords: list[str]
+    buzzword_flags: list[str]
+    tailored_bullets: list[str]
+    cover_letter_draft: str | None
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

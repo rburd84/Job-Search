@@ -8,19 +8,18 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db_session
 from app.core.security import get_current_user_claims
-from app.domain.entities import Company, InvalidStageTransitionError, JobApplication
+from app.domain.entities import Company, InvalidStageTransitionError, \
+    JobApplication, OptimizationArtifact, Resume
 from app.domain.enums import ApplicationStage
 from app.models.models import (
-    ApplicationStageHistory as ApplicationStageHistoryModel,
-    Company as CompanyModel,
-    JobApplication as JobApplicationModel
+    ApplicationStageHistory as ApplicationStageHistoryModel, Company as CompanyModel,
+    JobApplication as JobApplicationModel, Optimization, Resume as ResumeModel,
 )
 from app.schemas.applications import (
-    ApplicationCreateRequest,
-    ApplicationListResponse,
-    ApplicationResponse,
-    ApplicationUpdateRequest,
+    ApplicationCreateRequest, ApplicationListResponse, ApplicationResponse,
+    ApplicationUpdateRequest, OptimizeResponse
 )
+from app.services.optimization import OptimizationEngine
 
 router = APIRouter(prefix="/applications", tags=["Job Applications"])
 
@@ -265,3 +264,97 @@ async def delete_application(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="job application not found.")
     await db.delete(model_app)
     await db.commit()
+
+
+@router.post("/{application_id}/optimize", response_model=OptimizeResponse)
+async def optimize_application(
+        application_id: UUID,
+        resume_id: UUID | None = Query(default=None, description="Optional resume ID; defaults to user's primary resume"),
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> OptimizeResponse:
+    user_id = UUID(claims["sub"])
+
+    model_app = await db.scalar(
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(JobApplicationModel.id == application_id, JobApplicationModel.user_id == user_id)
+    )
+    if model_app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="job application not found.")
+
+    if resume_id is not None:
+        model_resume = await db.scalar(
+            select(ResumeModel).where(ResumeModel.id == resume_id, ResumeModel.user_id == user_id)
+        )
+    else:
+        model_resume = await db.scalar(
+            select(ResumeModel).where(ResumeModel.user_id == user_id, ResumeModel.is_primary == True)  # noqa: E712
+        )
+        if model_resume is None:
+            model_resume = await db.scalar(
+                select(ResumeModel).where(ResumeModel.user_id == user_id).order_by(ResumeModel.created_at.desc())
+            )
+
+    if model_resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No resume found. Please create a resume profile before optimizing."
+        )
+
+    domain_app = _to_domain(model_app)
+    domain_resume = Resume(
+        entity_id=model_resume.id,
+        user_id=model_resume.user_id,
+        title=model_resume.title,
+        raw_text=model_resume.raw_text,
+        is_primary=model_resume.is_primary,
+    )
+
+    engine = OptimizationEngine()
+    score, artifact = engine.analyze(domain_app, domain_resume)
+    model_app.match_score = score
+
+    model_artifact = Optimization(
+        id=artifact.get_id(),
+        application_id=model_app.id,
+        resume_id=model_resume.id,
+        missing_keywords=artifact.missing_keywords,
+        buzzword_flags=artifact.buzzword_flags,
+        tailored_bullets=artifact.tailored_bullets,
+        cover_letter_draft=artifact.cover_letter_draft,
+    )
+    db.add(model_artifact)
+    await db.commit()
+    await db.refresh(model_artifact)
+
+    return OptimizeResponse(
+        application_id=model_artifact.application_id,
+        resume_id=model_artifact.resume_id,
+        match_score=score,
+        missing_keywords=model_artifact.missing_keywords,
+        buzzword_flags=model_artifact.buzzword_flags,
+        tailored_bullets=model_artifact.tailored_bullets,
+        cover_letter_draft=model_artifact.cover_letter_draft,
+    )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

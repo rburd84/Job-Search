@@ -397,6 +397,63 @@ class CompanyResearch(BaseEntity):
         }
 
 
+class OptimizationArtifact(BaseEntity):
+    def __init__(
+            self,
+            application_id: UUID,
+            resume_id: UUID,
+            missing_keywords: list[str] | None = None,
+            buzzword_flags: list[str] | None = None,
+            tailored_bullets: list[str] | None = None,
+            cover_letter_draft: str | None = None,
+            **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._application_id: UUID = application_id
+        self._resume_id: UUID = resume_id
+        self._missing_keywords: list[str] = list(missing_keywords or [])
+        self._buzzword_flags: list[str] = list(buzzword_flags or [])
+        self._tailored_bullets: list[str] = list(tailored_bullets or [])
+        self._cover_letter_draft: str | None = cover_letter_draft
+
+    @property
+    def application_id(self) -> UUID:
+        return self._application_id
+
+    @property
+    def resume_id(self) -> UUID:
+        return self._resume_id
+
+    @property
+    def missing_keywords(self) -> list[str]:
+        return list(self._missing_keywords)
+
+    @property
+    def buzzword_flags(self) -> list[str]:
+        return list(self._buzzword_flags)
+
+    @property
+    def tailored_bullets(self) -> list[str]:
+        return list(self._tailored_bullets)
+
+    @property
+    def cover_letter_draft(self) -> str | None:
+        return self._cover_letter_draft
+
+    def validate(self) -> bool:
+        return bool(self._application_id and self._resume_id)
+
+    def to_report_row(self) -> dict[str, Any]:
+        return {
+            "Entity": "OptimizationArtifact",
+            "ID": str(self._id),
+            "Application ID": str(self._application_id),
+            "Resume ID": str(self._resume_id),
+            "Missing Keywords Count": len(self._missing_keywords),
+            "Buzzwords Count": len(self._buzzword_flags),
+            "Created At": self._created_at.isoformat(),
+        }
+
 
 
 

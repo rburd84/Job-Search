@@ -7,23 +7,71 @@ from typing import Any
 
 from app.domain.base import BaseEntity
 from app.domain.entities import (
-    Company, CompanyResearch, JobApplication, Resume
+    Company, CompanyResearch, JobApplication, Resume, OptimizationArtifact
 )
 from app.domain.enums import ApplicationStage
 from app.services.base import BaseOptimizationService
 
 
 class KeywordAuditService(BaseOptimizationService):
-    DEFAULT_STOPWORDS = {
-        "and", "the", "for", "with", "that", "this", "from", "are", "was", "will",
-        "your", "our", "you", "have", "has", "can", "all", "not", "but", "into",
-        "about", "more", "than", "other", "such", "their", "they", "who", "what",
-        "when", "where", "which", "while", "also", "been", "being", "work", "team",
-        "role", "experience", "years", "ability", "skills", "required", "preferred",
+    DEFAULT_STOPWORDS: set[str] = {
+        # --- Standard English Stop Words & Pronouns ---
+        "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are",
+        "aren't", "as", "at", "be", "because", "been", "before", "being", "below", "between", "both",
+        "but", "by", "can't", "cannot", "could", "couldn't", "did", "didn't", "do", "does", "doesn't",
+        "doing", "don't", "down", "during", "each", "few", "for", "from", "further", "had", "hadn't",
+        "has", "hasn't", "have", "haven't", "having", "he", "he'd", "he'll", "he's", "her", "here",
+        "here's", "hers", "herself", "him", "himself", "his", "how", "how's", "i", "i'd", "i'll", "i'm",
+        "i've", "if", "in", "into", "is", "isn't", "it", "it's", "its", "itself", "let's", "me", "more",
+        "most", "mustn't", "my", "myself", "no", "nor", "not", "of", "off", "on", "once", "only", "or",
+        "other", "ought", "our", "ours", "ourselves", "out", "over", "own", "same", "shan't", "she",
+        "she'd", "she'll", "she's", "should", "shouldn't", "so", "some", "such", "than", "that", "that's",
+        "the", "their", "theirs", "them", "themselves", "then", "there", "there's", "these", "they",
+        "they'd", "they'll", "they're", "they've", "this", "those", "through", "to", "too", "under",
+        "until", "up", "very", "was", "wasn't", "we", "we'd", "we'll", "we're", "we've", "were", "weren't",
+        "what", "what's", "when", "when's", "where", "where's", "which", "while", "who", "who's", "whom",
+        "why", "why's", "with", "won't", "would", "wouldn't", "you", "you'd", "you'll", "you're", "you've",
+        "your", "yours", "yourself", "yourselves", "will", "shall",
+
+        # --- Generic Resume & Job Description Noise ---
+        "experience", "experiences", "work", "worked", "working", "years", "year", "role", "roles",
+        "team", "teams", "skills", "skill", "ability", "abilities", "responsibilities", "responsibility",
+        "requirements", "requirement", "candidate", "candidates", "position", "positions", "job", "jobs",
+        "opportunity", "opportunities", "qualifications", "qualified", "preferred", "minimum", "required",
+        "plus", "must", "needed", "level", "levels", "description", "summary", "overview", "field", "fields",
+        "environment", "environments", "industry", "industries", "hands-on", "prior", "proven", "track",
+        "record", "background", "seeking", "looking", "include", "including", "includes", "related",
+        "relevant", "strong", "understanding", "knowledge", "familiarity", "expertise", "proficient",
+        "proficiency", "degree", "bachelor", "bachelor's", "master", "master's", "phd", "computer",
+        "science", "equivalent", "location", "remote", "hybrid", "onsite", "salary", "benefits",
+
+        # --- High-Frequency Tech Description Fluff & Boilerplate ---
+        "building", "build", "develop", "developing", "developer", "development", "engineer", "engineering",
+        "help", "helping", "drive", "driving", "deliver", "delivering", "delivered", "create", "creating",
+        "support", "supporting", "maintain", "maintaining", "workplace", "company", "organization", "culture",
+        "mission", "vision", "join", "growing", "exciting", "world", "class", "high", "impact", "daily",
+        "basis", "solutions", "solution", "practices", "best", "processes", "process", "various", "across",
+        "using", "used", "make", "made", "collaborate", "collaborating", "cross-functional", "stakeholders",
+        "partners", "end-to-end", "well", "new", "great", "excellent", "good", "ensure", "ensuring",
+        "success", "successful", "key", "core", "focus", "focused", "scale", "scaling", "large",
+        "equal", "opportunity", "employer", "race", "color", "religion", "sex", "orientation", "gender",
+        "identity", "national", "origin", "disability", "veteran", "status", "affirmative", "action"
     }
-    DEFAULT_BUZZWORD = {
-        "synergy", "rockstar", "ninja", "guru", "hardworking", "self-starter",
-        "detail-oriented", "team player", "go-getter", "passionate",
+    DEFAULT_BUZZWORD: set[str] = {
+        # --- Tech Stereotypes & Titles ---
+        "rockstar", "ninja", "guru", "wizard", "hacker", "10x", "unicorn", "evangelist", "code monkey",
+
+        # --- Corporate & Startup Jargon ---
+        "synergy", "synergies", "paradigm", "paradigm shift", "disruptor", "disruptive", "disrupt",
+        "thought leader", "game changer", "move the needle", "wheelhouse", "low-hanging fruit",
+        "boil the ocean", "circle back", "touch base", "deep dive", "bandwidth", "bleeding-edge",
+        "cutting-edge", "next-gen", "secret sauce", "core competency", "value-add", "north star",
+
+        # --- Vague Self-Descriptions & Cliches (ATS Flags) ---
+        "hard worker", "go-getter", "self-starter", "team player", "people person", "quick learner",
+        "detail-oriented", "results-driven", "results-oriented", "dynamic", "passionate", "enthusiastic",
+        "think outside the box", "out of the box", "wear many hats", "highly motivated", "problem solver",
+        "fast-paced", "hit the ground running", "work ethic", "strategic thinker", "punctual"
     }
 
     def __init__(self, timeout_sec: int = 5) -> None:
@@ -63,6 +111,7 @@ class KeywordAuditService(BaseOptimizationService):
 
 class AITailorService(BaseOptimizationService):
     """Generate tailored resume bullet points and cover letter drafts"""
+
     def __init__(self, model_name: str = "gpt-6-luna", api_key: str = "", timeout_sec: int = 20) -> None:
         super().__init__(service_name="AITailorService", timeout_sec=timeout_sec)
         self._model_name: str = model_name
@@ -97,6 +146,7 @@ class AITailorService(BaseOptimizationService):
 
 class ResearchWorkerService(BaseOptimizationService):
     """Creates interview prep cheat sheets"""
+
     def __init__(self, cache_ttl_days: int = 7, timeout_sec: int = 15) -> None:
         super().__init__(service_name="ResearchWorkerService", timeout_sec=timeout_sec)
         self._cache_ttl_days: int = cache_ttl_days
@@ -119,6 +169,7 @@ class ResearchWorkerService(BaseOptimizationService):
 
 class ReportExporter:
     """Build titled, timestamped CSV reports."""
+
     def __init__(self, report_title: str = "Job Search CRM Application Progress Report") -> None:
         self._report_title: str = report_title
 
@@ -165,17 +216,33 @@ class ReportExporter:
         return buffer.getvalue().encode("utf-8")
 
 
+class OptimizationEngine:
+    def __init__(self) -> None:
+        self.keyword_service = KeywordAuditService()
+        self.tailor_service = AITailorService()
 
+    def analyze(self, application: JobApplication, resume: Resume) -> tuple[float, OptimizationArtifact]:
+        audit_resume = self.keyword_service.execute(application, resume)
+        tailor_resume = self.tailor_service.execute(application, resume)
 
+        audit_data = audit_resume.get("data", audit_resume)
+        tailor_data = tailor_resume.get("data", tailor_resume) if isinstance(tailor_resume, dict) else {}
 
+        score = float(audit_data.get("match_score", 0.0))
 
+        missing_keywords = list(audit_data.get("missing_keywords", []))
+        buzzword_flags = list(audit_data.get("buzzword_flags", []))
 
+        tailored_bullets = list(tailor_data.get("tailored_bullets", []))
+        cover_letter_draft = str(tailor_data.get("cover_letter_draft", ""))
 
-
-
-
-
-
-
-
-
+        # score = float(audit_resume["match_score"])
+        artifact = OptimizationArtifact(
+            application_id=application.get_id(),
+            resume_id=resume.get_id(),
+            missing_keywords=missing_keywords,
+            buzzword_flags=buzzword_flags,
+            tailored_bullets=tailored_bullets,
+            cover_letter_draft=cover_letter_draft,
+        )
+        return score, artifact
