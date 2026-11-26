@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: jobcrm
-      POSTGRES_DB: jobcrm_dev_password
-      POSTGRES_PASSWORD: jobcrm_db
+      POSTGRES_DB: job_search_crm
+      POSTGRES_PASSWORD: jobcrm_dev_password
       POSTGRES_HOST_AUTH_METHOD: trust
     ports:
       - "5432:5432"

@@ -57,6 +57,7 @@ async def login_user(
         db: AsyncSession = Depends(get_db_session),
 ) -> TokenResponse:
     model_user = await db.scalar(select(UserModel).where(UserModel.email == payload.email.lower()))
+
     if model_user is None or not verify_password(payload.password, model_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -74,8 +75,12 @@ async def login_user(
     if not domain_user.verify_password(payload.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
-    token = create_access_token(model_user.id, model_user.email, model_user.role.value)
-    return TokenResponse(access_token=token, user=UserResponse.model_validate(model_user))
+    token = create_access_token(
+        model_user.id,
+        model_user.email,
+        model_user.role.value if hasattr(model_user.role, "value") else str(model_user.role),
+    )
+    return TokenResponse(access_token=token, token_type="bearer", user=UserResponse.model_validate(model_user),)
 
 
 @router.get("/me", response_model=UserResponse)

@@ -1,23 +1,113 @@
-# Python / uv
+# ==========================================
+# 1. Environment Variables & Secrets (CRITICAL)
+# ==========================================
+# Never commit real passwords, DB credentials, or JWT secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+secrets.json
+
+# ==========================================
+# 2. Python Backend & Virtual Environments
+# ==========================================
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+
+# Virtual Environments
 .venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# Pytest, Coverage & QA artifacts
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
 .ruff_cache/
-*.db
-*.sqlite3
 
-# Environment secrets
-.env
-.env.local
-.env.example
-
-# Node / Frontend / Extension
+# ==========================================
+# 3. Node, Vite & Frontend Dashboard
+# ==========================================
 node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Production build outputs
 dist/
+dist-ssr/
 build/
+*.tsbuildinfo
+
+# Local Vite/Next cache
 .vite/
 
-# OS / IDE
+# ==========================================
+# 4. Browser Extension Artifacts
+# ==========================================
+browser-extension/dist/
+browser-extension/node_modules/
+*.crx
+*.xpi
+*.zip
+
+# ==========================================
+# 5. Databases, Dumps & Persistent Volumes
+# ==========================================
+*.sqlite3
+*.sqlite
+*.db
+*.sql
+*.dump
+# Docker persistent mount volumes
+postgres_data/
+db_data/
+
+# Generated local CSV exports containing applicant details
+/exports/
+*.csv
+
+# ==========================================
+# 6. Operating System & System Junk
+# ==========================================
 .DS_Store
-.vscode/
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# 7. IDE & Editor Metadata
+# ==========================================
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.sublime-workspace
+*.sublime-project
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Application &amp; Crash Logs
+# ==========================================
+*.log
+
+# JVM crash logs specifically (even if in subfolders)
+hs_err_pid*.log
+replay_pid*.log

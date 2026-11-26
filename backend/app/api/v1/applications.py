@@ -20,7 +20,8 @@ from app.schemas.applications import (
     ApplicationCreateRequest, ApplicationListResponse, ApplicationResponse,
     ApplicationUpdateRequest, OptimizeResponse
 )
-from app.services.optimization import OptimizationEngine, ReportExporter
+from app.services.optimization import (OptimizationEngine, ReportExporter,
+AITailorService, ResearchWorkerService, KeywordAuditService);
 
 router = APIRouter(prefix="/applications", tags=["Job Applications"])
 
@@ -214,6 +215,68 @@ async def create_application(
         .where(JobApplicationModel.id == model_app.id)
     )
     return _to_response(created)
+
+@router.post("/{application_id}/optimaize")
+async def optimaize_application(
+        application_id: UUID,
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    user_id = UUID(claims["sub"])
+
+    model_app = await db.scalar(
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(
+            JobApplicationModel.id == application_id,
+            JobApplicationModel.user_id == user_id,
+    )
+    )
+    if model_app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
+
+    model_resume = await db.scalar(
+        select(ResumeModel).where(
+            ResumeModel.user_id == user_id,
+            ResumeModel.is_primary == True,
+        )
+    )
+    if model_resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_BAD_REQUEST,
+            detail="No active primary resume found. Please upload a resume first."
+        )
+
+    domain_app = _to_domain(model_app)
+    domain_resume = Resume(
+        entity_id=model_resume.id,
+        user_id=model_resume.user_id,
+        title=model_resume.title,
+        raw_text=model_resume.raw_text,
+        is_primary=model_resume.is_primary,
+    )
+
+    audit_service = KeywordAuditService()
+    audit_result = audit_service.execute(domain_app, domain_resume)
+
+    tailor_service = AITailorService()
+    tailor_result = tailor_service.execute(domain_app, domain_resume)
+
+    research_service = ResearchWorkerService()
+    research_result = research_service.execute(domain_app, domain_resume)
+
+    calculated_score = audit_result["result"]["match_score"]
+    model_app.match_score = calculated_score
+    await db.commit()
+
+    return {
+        "match_score": calculated_score,
+        "matched_keywords": audit_result["result"]["matched_keywords"],
+        "missing_keywords": audit_result["result"]["missing_keywords"],
+        "buzzword_flags": audit_result["result"]["buzzword_flags"],
+        "tailored_bullets": tailor_result["result"]["tailored_bullets"],
+        "company_news": research_result["result"]["prep_questions"],
+    }
 
 
 @router.get("/export/csv")

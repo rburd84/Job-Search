@@ -14,7 +14,13 @@ def create_app() -> FastAPI:
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=[
+            "http://localhost:5173",
+            "[suspicious link removed]",
+            "http://localhost:3000",
+            "moz-extension://*",
+            "chrome-extension://*",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
