@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Dashboard } from './pages/Dashboard';
 import { AuthPage } from './pages/AuthPage';
 import { crmApi } from './services/api';

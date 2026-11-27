@@ -85,6 +85,62 @@ async def delete_resume(
     await db.commit()
 
 
+@router.patch(("/{resume_id}/primary"), response_model=ResumeResponse)
+async def set_primary_resume(
+        resume_id: UUID,
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> ResumeResponse:
+    user_id = UUID(claims["sub"])
+
+    resume = await db.scalar(
+        select(ResumeModel).where(
+            ResumeModel.id == resume_id,
+            ResumeModel.user_id == user_id,
+        )
+    )
+    if resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resume not found."
+        )
+
+    await db.execute(
+        update(ResumeModel)
+        .where(ResumeModel.user_id == user_id)
+        .values(is_primary=False)
+    )
+
+    resume.is_primary = True
+    await db.commit()
+    await db.refresh(resume)
+    return ResumeResponse.model_validate(resume)
+
+
+@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_resume(
+        resume_id: UUID,
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> None:
+    user_id = UUID(claims["sub"])
+
+    resume = await db.scalar(
+        select(ResumeModel).where(
+            ResumeModel.id == resume_id,
+            ResumeModel.user_id == user_id,
+        )
+    )
+    if resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resume not found."
+        )
+
+    await db.delete(resume)
+    await db.commit()
+
+
 
 
 

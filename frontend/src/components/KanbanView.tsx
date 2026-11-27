@@ -1,30 +1,38 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { ApplicationStage, JobApplication } from '../types/crm';
-import { VALID_TRANSITIONS } from '../utils/transitions';
 import {
   Building2,
   MapPin,
   ExternalLink,
-  SearchCheck,
-  Sparkles,
+  Trash2,
   ArrowRight,
-  Trash2
+  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 
-interface KanbanViewProps {
-  applications: JobApplication[];
-  onStageChange: (id: string, newStage: ApplicationStage) => Promise<void> | void;
-  onOptimize: (application: JobApplication) => void;
-  onDelete?: (id: string) => Promise<void> | void;
-}
+// Domain-compliant valid stage transitions
+const VALID_TRANSITIONS: Record<ApplicationStage, ApplicationStage[]> = {
+  Wishlist: ['Applied', 'Rejected'],
+  Applied: ['Interviewing', 'Rejected'],
+  Interviewing: ['Offer', 'Rejected'],
+  Offer: ['Rejected'],
+  Rejected: ['Wishlist'],
+};
 
-const COLUMNS: { stage: ApplicationStage; title: string; color: string; badgeBg: string }[] = [
-  { stage: 'Wishlist', title: 'Wishlist', color: 'border-slate-300 bg-slate-50/60', badgeBg: 'bg-slate-200 text-slate-700' },
-  { stage: 'Applied', title: 'Applied', color: 'border-blue-200 bg-blue-50/40', badgeBg: 'bg-blue-100 text-blue-700' },
-  { stage: 'Interviewing', title: 'Interviewing', color: 'border-amber-200 bg-amber-50/40', badgeBg: 'bg-amber-100 text-amber-800' },
-  { stage: 'Offer', title: 'Offer', color: 'border-emerald-200 bg-emerald-50/40', badgeBg: 'bg-emerald-100 text-emerald-800' },
-  { stage: 'Rejected', title: 'Rejected', color: 'border-rose-200 bg-rose-50/40', badgeBg: 'bg-rose-100 text-rose-700' },
+const STAGES: { stage: ApplicationStage; label: string; accentColor: string; badgeBg: string }[] = [
+  { stage: 'Wishlist', label: 'Wishlist', accentColor: 'border-slate-300', badgeBg: 'bg-slate-100 text-slate-700' },
+  { stage: 'Applied', label: 'Applied', accentColor: 'border-blue-400', badgeBg: 'bg-blue-100 text-blue-800' },
+  { stage: 'Interviewing', label: 'Interviewing', accentColor: 'border-amber-400', badgeBg: 'bg-amber-100 text-amber-800' },
+  { stage: 'Offer', label: 'Offer', accentColor: 'border-emerald-400', badgeBg: 'bg-emerald-100 text-emerald-800' },
+  { stage: 'Rejected', label: 'Archived / Rejected', accentColor: 'border-rose-300', badgeBg: 'bg-rose-100 text-rose-700' },
 ];
+
+export interface KanbanViewProps {
+  applications: JobApplication[];
+  onStageChange: (id: string, newStage: ApplicationStage) => Promise<void>;
+  onOptimize: (application: JobApplication) => void;
+  onDelete?: (id: string) => Promise<void>;
+}
 
 export const KanbanView: React.FC<KanbanViewProps> = ({
   applications,
@@ -32,45 +40,105 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
   onOptimize,
   onDelete,
 }) => {
+  const [draggedAppId, setDraggedAppId] = useState<string | null>(null);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
+
+  const getAppsForStage = (stage: ApplicationStage) =>
+    applications.filter((app) => app.stage === stage);
+
+  const handleDragStart = (e: React.DragEvent, appId: string) => {
+    e.dataTransfer.setData('text/plain', appId);
+    setDraggedAppId(appId);
+    setTransitionError(null);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault(); // Required to allow drop
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetStage: ApplicationStage) => {
+    e.preventDefault();
+    const appId = e.dataTransfer.getData('text/plain') || draggedAppId;
+    if (!appId) return;
+
+    const app = applications.find((a) => a.id === appId);
+    if (!app || app.stage === targetStage) return;
+
+    const allowed = VALID_TRANSITIONS[app.stage] || [];
+    if (!allowed.includes(targetStage)) {
+      setTransitionError(
+        `Transition from "${app.stage}" to "${targetStage}" is not permitted by domain rules.`
+      );
+      return;
+    }
+
+    try {
+      await onStageChange(app.id, targetStage);
+    } catch (err: any) {
+      setTransitionError(err.message || 'Stage transition failed');
+    } finally {
+      setDraggedAppId(null);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
-      {COLUMNS.map((col) => {
-        const colApps = applications.filter((app) => app.stage === col.stage);
-
-        return (
-          <div
-            key={col.stage}
-            className={`rounded-xl border ${col.color} p-3 flex flex-col min-h-[480px] shadow-xs`}
+    <div className="space-y-4">
+      {/* Transition Error Banner */}
+      {transitionError && (
+        <div className="p-3 text-xs bg-rose-50 text-rose-700 rounded-lg border border-rose-200 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{transitionError}</span>
+          </div>
+          <button
+            onClick={() => setTransitionError(null)}
+            className="text-rose-500 hover:text-rose-700 font-bold ml-4"
           >
-            {/* Column Header */}
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200">
-              <span className="font-semibold text-xs uppercase tracking-wide text-slate-700">
-                {col.title}
-              </span>
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${col.badgeBg}`}>
-                {colApps.length}
-              </span>
-            </div>
+            ✕
+          </button>
+        </div>
+      )}
 
-            {/* Column Cards */}
-            <div className="flex flex-col gap-3 flex-1">
-              {colApps.length === 0 ? (
-                <div className="flex items-center justify-center flex-1 border-2 border-dashed border-slate-200/80 rounded-lg p-4">
-                  <span className="text-xs text-slate-400 font-medium">No applications</span>
-                </div>
-              ) : (
-                colApps.map((app) => {
-                  const allowedNextStages = VALID_TRANSITIONS[app.stage] || [];
-                  const matchPct = app.match_score ? Math.round(app.match_score) : null;
+      {/* Kanban Board Layout */}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-start">
+        {STAGES.map(({ stage, label, accentColor, badgeBg }) => {
+          const colApps = getAppsForStage(stage);
+
+          return (
+            <div
+              key={stage}
+              onDragOver={handleDragOver}
+              onDrop={(e) => handleDrop(e, stage)}
+              className={`bg-slate-50/80 rounded-xl border border-slate-200 p-3 flex flex-col min-h-[500px] transition-colors ${
+                draggedAppId ? 'border-dashed border-blue-300' : ''
+              }`}
+            >
+              {/* Column Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  {label}
+                </span>
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${badgeBg}`}>
+                  {colApps.length}
+                </span>
+              </div>
+
+              {/* Cards List */}
+              <div className="flex-1 space-y-2.5">
+                {colApps.map((app) => {
+                  const allowedNext = VALID_TRANSITIONS[app.stage] || [];
+                  const score = app.match_score;
 
                   return (
                     <div
                       key={app.id}
-                      className="bg-white rounded-lg p-3.5 shadow-xs border border-slate-200 hover:border-slate-300 transition-all flex flex-col gap-2.5"
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, app.id)}
+                      className={`bg-white rounded-lg border p-3.5 shadow-xs hover:shadow-md transition cursor-grab active:cursor-grabbing border-l-4 ${accentColor}`}
                     >
-                      {/* Top Header: Title & External Link */}
-                      <div className="flex items-start justify-between gap-1.5">
-                        <h4 className="font-semibold text-sm text-slate-900 leading-snug line-clamp-2">
+                      {/* Job Title & Company */}
+                      <div className="flex items-start justify-between gap-1.5 mb-1.5">
+                        <h4 className="text-xs font-bold text-slate-900 leading-snug">
                           {app.job_title}
                         </h4>
                         {app.source_url && (
@@ -78,104 +146,111 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                             href={app.source_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-slate-400 hover:text-blue-600 shrink-0 transition"
-                            title="Open original job posting"
+                            className="text-slate-400 hover:text-blue-600 transition p-0.5"
+                            title="Open Job URL"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
                         )}
                       </div>
 
-                      {/* Company & Location */}
-                      <div className="text-xs text-slate-500 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-medium text-slate-700 truncate">{app.company_name}</span>
-                        </div>
-                        {app.location && (
-                          <div className="flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span className="truncate">{app.location}</span>
-                          </div>
-                        )}
+                      <div className="flex items-center gap-1 text-[11px] text-slate-600 font-medium mb-2">
+                        <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate">{app.company_name}</span>
                       </div>
 
-                      {/* Match Score Indicator */}
-                      {matchPct !== null && (
-                        <div className="pt-1">
-                          <div className="flex justify-between items-center text-[11px] mb-1">
-                            <span className="text-slate-500 font-medium">ATS Match</span>
-                            <span className={`font-bold ${
-                              matchPct >= 75 ? 'text-emerald-600' : matchPct >= 50 ? 'text-amber-600' : 'text-slate-600'
-                            }`}>
-                              {matchPct}%
+                      {app.location && (
+                        <div className="flex items-center gap-1 text-[10px] text-slate-500 mb-2.5">
+                          <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{app.location}</span>
+                        </div>
+                      )}
+
+                      {/* Match Score Gauge */}
+                      <div className="mb-3">
+                        {typeof score === 'number' && score !== null ? (
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[10px] text-slate-500 font-medium">ATS Match:</span>
+                            <span
+                              className={`font-bold ${
+                                score >= 70
+                                  ? 'text-emerald-600'
+                                  : score >= 40
+                                  ? 'text-amber-600'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              {Math.round(score)}%
                             </span>
                           </div>
-                          <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                matchPct >= 75 ? 'bg-emerald-500' : matchPct >= 50 ? 'bg-amber-500' : 'bg-slate-400'
-                              }`}
-                              style={{ width: `${matchPct}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Card Footer Actions */}
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <button
-                          onClick={() => onOptimize(app)}
-                          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium py-1 px-1.5 -ml-1.5 rounded-md hover:bg-blue-50 transition"
-                        >
-                          {app.stage === 'Interviewing' ? (
-                            <>
-                              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                              <span>Prep</span>
-                            </>
-                          ) : (
-                            <>
-                              <SearchCheck className="w-3.5 h-3.5" />
-                              <span>Audit</span>
-                            </>
-                          )}
-                        </button>
-
-                        {onDelete && (
-                          <button
-                            onClick={() => onDelete(app.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 transition"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">Not Audited</span>
                         )}
                       </div>
 
-                      {/* State Machine Transition Pills */}
-                      {allowedNextStages.length > 0 && (
-                        <div className="pt-1 flex flex-wrap gap-1">
-                          {allowedNextStages.map((nextStage) => (
-                            <button
-                              key={nextStage}
-                              onClick={() => onStageChange(app.id, nextStage)}
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 px-2 py-0.5 rounded-md transition border border-slate-200 hover:border-blue-200"
-                              title={`Advance to ${nextStage}`}
+                      {/* Card Action Toolbar */}
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
+                        {/* Open Optimization Drawer */}
+                        <button
+                          type="button"
+                          onClick={() => onOptimize(app)}
+                          className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition"
+                        >
+                          <Sparkles className="w-3 h-3 text-blue-500" />
+                          {typeof score === 'number' ? 'Optimize' : 'Audit'}
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          {/* Quick Advance Dropdown */}
+                          {allowedNext.length > 0 && (
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                if (e.target.value) {
+                                  onStageChange(app.id, e.target.value as ApplicationStage);
+                                }
+                              }}
+                              className="text-[10px] bg-slate-50 border border-slate-200 rounded px-1.5 py-1 text-slate-700 font-medium cursor-pointer"
+                              title="Advance to stage"
                             >
-                              <span>{nextStage}</span>
-                              <ArrowRight className="w-2.5 h-2.5" />
+                              <option value="" disabled>
+                                Move →
+                              </option>
+                              {allowedNext.map((next) => (
+                                <option key={next} value={next}>
+                                  {next}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {/* Delete Card */}
+                          {onDelete && (
+                            <button
+                              type="button"
+                              onClick={() => onDelete(app.id)}
+                              className="p-1 text-slate-400 hover:text-rose-600 transition"
+                              title="Delete application"
+                            >
+                              <Trash2 className="w-3 h-3" />
                             </button>
-                          ))}
+                          )}
                         </div>
-                      )}
+                      </div>
                     </div>
                   );
-                })
-              )}
+                })}
+
+                {colApps.length === 0 && (
+                  <div className="h-28 border border-dashed border-slate-200 rounded-lg flex items-center justify-center text-[11px] text-slate-400 italic">
+                    Drop jobs here
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 };

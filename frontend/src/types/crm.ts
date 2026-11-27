@@ -14,6 +14,7 @@ export interface Resume {
     title: string;
     raw_text: string;
     is_primary: boolean;
+    token_count?: number;
     created_at: string;
     updated_at: string;
 }
@@ -22,6 +23,16 @@ export interface ResumeCreatePayload {
     title: string;
     raw_text: string;
     is_primary?: boolean;
+}
+
+export interface CreateApplicationPayload {
+  job_title: string;
+  company_name: string;
+  location?: string;
+  source_url?: string;
+  description: string;
+  stage: 'Wishlist' | 'Applied' | 'Interviewing' | 'Offer' | 'Rejected';
+  notes?: string;
 }
 
 export interface JobApplication {
@@ -64,4 +75,20 @@ export interface OptimizationArtifact {
     buzzword_flags: string[];
     tailored_bullets: string[];
     company_news?: string[];
+}
+
+export interface KeywordAuditResult {
+  application_id: string;
+  resume_title: string;
+  match_score: number;
+  matched_keywords: string[];
+  missing_keywords: string[];
+  buzzword_flags: string[];
+}
+
+export interface TailorResult {
+    application_id: string;
+    resume_title: string;
+    tailored_bullets: string[];
+    cover_letter_draft: string;
 }

@@ -4,8 +4,10 @@ import {crmApi} from '../services/api';
 import {TableView} from '../components/TableView';
 import {KanbanView} from '../components/KanbanView';
 import {OptimizationDrawer} from '../components/OptimizationDrawer';
-import {AddJobModal} from '../components/AddJobModal';
-import {ResumeModal} from '../components/ResumeModal';
+// import {AddJobModal} from '../components/AddJobModal';
+// import {ResumeModal} from '../components/ResumeModal';
+import { ResumeManagerModal } from '../components/ResumeManagerModal';
+import { AddApplicationModal } from '../components/AddApplicationModal';
 import {
     AlertCircle,
     Briefcase,
@@ -21,16 +23,17 @@ import {
     TrendingUp
 } from 'lucide-react';
 
-interface DashboardProps {
+export interface DashboardProps {
     onLogout?: () => void;
 }
 
-export const Dashboard: React.FC = ({onLogout}) => {
+export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
     const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
     const [applications, setApplications] = useState<JobApplication[]>([]);
     const [metrics, setMetrics] = useState<PipelineMetrics | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedStage, setSelectedStage] = useState<ApplicationStage | ''>('All');
+    const [selectedStage, setSelectedStage] = useState<ApplicationStage | 'All'>('All');
+    // const [selectedAppForAudit, setSelectedAppForAudit] = useState<JobApplication | null>(null);
     const [activeOptApp, setActiveOptApp] = useState<JobApplication | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -50,8 +53,8 @@ export const Dashboard: React.FC = ({onLogout}) => {
     const loadDashboardData = async (query = searchQuery, stage = selectedStage) => {
         try {
             setIsLoading(true);
-            const activeStage = stage === 'All' ? '' : stage;
-            const data = await crmApi.getApplications(query, activeStage);
+            const stageFilter = stage === 'All' ? undefined : stage;
+            const data = await crmApi.getApplications(query, stageFilter);
             setApplications(data.items);
             setMetrics(data.metrics);
         } catch (err) {
@@ -73,10 +76,10 @@ export const Dashboard: React.FC = ({onLogout}) => {
         )
     })
 
-    const handleCreateApplication = async (newJob: any) => {
-        await crmApi.createApplication(newJob);
-        await loadDashboardData();
-    }
+    // const handleCreateApplication = async (newJob: any) => {
+    //     await crmApi.createApplication(newJob);
+    //     await loadDashboardData();
+    // }
 
     // Handle stage transitions via backend PATCH
     const handleStageChange = async (appId: string, newStage: ApplicationStage) => {
@@ -244,7 +247,7 @@ export const Dashboard: React.FC = ({onLogout}) => {
                             <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"/>
                             <select
                                 value={selectedStage}
-                                onChange={(e) => setSelectedStage(e.target.value as ApplicationStage | '')}
+                                onChange={(e) => setSelectedStage(e.target.value as ApplicationStage | 'All')}
                                 className="pl-8 pr-7 py-2 text-xs border border-slate-300 rounded-lg bg-slate-50/50 font-medium text-slate-700 appearance-none focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
                             >
                                 <option value="">All Stages</option>
@@ -258,7 +261,7 @@ export const Dashboard: React.FC = ({onLogout}) => {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        {/* Dual-View Switcher Toggle */}
+                        {/* TableView - KanbanView Switcher Toggle */}
                         <div className="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200">
                             <button
                                 onClick={() => setViewMode('table')}
@@ -280,8 +283,15 @@ export const Dashboard: React.FC = ({onLogout}) => {
 
                         {/* Export CSV Button */}
                         <button
-                            onClick={() => crmApi.downloadCsvReport()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 transition"
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    await crmApi.downloadCsvReport(searchQuery, selectedStage)
+                                } catch (err: any) {
+                                    alert(err.message || 'Failed to download Csv report.')
+                                }
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition"
                             title="Download timestamped CSV progress report"
                         >
                             <Download className="w-3.5 h-3.5 text-slate-500"/>
@@ -305,15 +315,24 @@ export const Dashboard: React.FC = ({onLogout}) => {
                         <TableView
                             applications={displayedApplications}
                             onStageChange={handleStageChange}
-                            onOptimize={(app) => setActiveOptApp(app)}
+                            onSelectApplication={(app) => {
+                                // console.log("Dashboard received selected app:", app);
+                                setActiveOptApp(app)
+                            }}
                             onDelete={handleDelete}
+                            // onOptimize={(app) => setActiveOptApp(app)}
                         />
                     ) : (
                         <KanbanView
                             applications={displayedApplications}
                             onStageChange={handleStageChange}
                             onOptimize={(app) => setActiveOptApp(app)}
+                            // onSelectApplication={(app) => {
+                            //     // console.log("Dashboard received selected app:", app);
+                            //     setSelectedAppForAudit(app)
+                            // }}
                             onDelete={handleDelete}
+                            // onOptimize={(app) => setActiveOptApp(app)}
                         />
                     )}
                 </section>
@@ -323,26 +342,43 @@ export const Dashboard: React.FC = ({onLogout}) => {
             {activeOptApp && (
                 <OptimizationDrawer
                     application={activeOptApp}
+                    isOpen={Boolean(activeOptApp)}
                     onClose={() => setActiveOptApp(null)}
-                    onRunAudit={async (appId) => {
-                        const result = await crmApi.optimizeApplication(appId);
-                        await loadDashboardData()
-                        return result;
+                    onApplicationUpdated={() => {
+                        loadDashboardData(searchQuery, selectedStage);
                     }}
+                    // onRunAudit={async (appId) => {
+                    //     const result = await crmApi.optimizeApplication(appId);
+                    //     await loadDashboardData()
+                    //     return result;
+                    // }}
                 />
             )}
 
-            <AddJobModal
+            <AddApplicationModal
                 isOpen={isAddModalOpen}
                 onClose={() => setIsAddModalOpen(false)}
-                onSubmit={handleCreateApplication}
+                onApplicationCreated={() => {
+                    loadDashboardData(searchQuery, selectedStage)
+                }}
+                // onSubmit={handleCreateApplication}
             />
 
-            <ResumeModal
+            <ResumeManagerModal
                 isOpen={isResumeModalOpen}
                 onClose={() => setIsResumeModalOpen(false)}
-                onSaved={() => loadDashboardData()}
+                onPrimaryResumeChanged={() => {
+                    loadDashboardData(searchQuery, selectedStage);
+                }}
             />
         </div>
     );
 };
+
+
+
+
+
+
+
+

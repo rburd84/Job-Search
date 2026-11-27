@@ -21,7 +21,7 @@ from app.schemas.applications import (
     ApplicationUpdateRequest, OptimizeResponse
 )
 from app.services.optimization import (OptimizationEngine, ReportExporter,
-AITailorService, ResearchWorkerService, KeywordAuditService);
+                                       AITailorService, ResearchWorkerService, KeywordAuditService);
 
 router = APIRouter(prefix="/applications", tags=["Job Applications"])
 
@@ -150,6 +150,7 @@ async def list_applications(
         metrics=pipeline_metrics,
     )
 
+
 @router.post("", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 @router.post("/", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 async def create_application(
@@ -216,6 +217,7 @@ async def create_application(
     )
     return _to_response(created)
 
+
 @router.post("/{application_id}/optimaize")
 async def optimaize_application(
         application_id: UUID,
@@ -230,7 +232,7 @@ async def optimaize_application(
         .where(
             JobApplicationModel.id == application_id,
             JobApplicationModel.user_id == user_id,
-    )
+        )
     )
     if model_app is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
@@ -451,3 +453,117 @@ async def optimize_application(
         tailored_bullets=model_artifact.tailored_bullets,
         cover_letter_draft=model_artifact.cover_letter_draft,
     )
+
+
+@router.post("/{application_id}/audit")
+async def audit_application_keywords(
+        application_id: UUID,
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    user_id = UUID(claims["sub"])
+
+    # 1. Fetch the application with its company loaded
+    model_app = await db.scalar(
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(
+            JobApplicationModel.id == application_id,
+            JobApplicationModel.user_id == user_id,
+        )
+    )
+    if model_app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+
+    # 2. Fetch the candidate's primary resume (or newest resume if none marked primary)
+    model_resume = await db.scalar(
+        select(ResumeModel)
+        .where(ResumeModel.user_id == user_id)
+        .order_by(ResumeModel.is_primary.desc(), ResumeModel.created_at.desc())
+    )
+    if model_resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No resume found. Please save a resume in the Resumes manager first.",
+        )
+
+    # 3. Instantiate Domain Entities & run KeywordAuditService
+    domain_app = _to_domain(model_app)
+    domain_resume = Resume(
+        entity_id=model_resume.id,
+        user_id=model_resume.user_id,
+        title=model_resume.title,
+        raw_text=model_resume.raw_text,
+        is_primary=model_resume.is_primary,
+    )
+
+    auditor = KeywordAuditService()
+    result = auditor.execute(application=domain_app, resume=domain_resume)
+
+    # 4. Persist calculated match score onto the application record
+    calculated_score = result["data"]["match_score"]
+    model_app.match_score = calculated_score
+    await db.commit()
+    await db.refresh(model_app)
+
+    return {
+        "application_id": str(model_app.id),
+        "resume_title": model_resume.title,
+        "match_score": calculated_score,
+        "matched_keywords": result["data"]["matched_keywords"],
+        "missing_keywords": result["data"]["missing_keywords"],
+        "buzzword_flags": result["data"]["buzzword_flags"],
+    }
+
+
+@router.post("/{application_id}/tailor")
+async def tailor_application_content(
+        application_id: UUID,
+        claims: dict = Depends(get_current_user_claims),
+        db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    user_id = UUID(claims["sub"])
+
+    model_app = await db.scalar(
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(
+            JobApplicationModel.id == application_id,
+            JobApplicationModel.user_id == user_id,
+        )
+    )
+    if model_app is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Application not found."
+        )
+
+    model_resume = await db.scalar(
+        select(ResumeModel)
+        .where(ResumeModel.user_id == user_id)
+        .order_by(ResumeModel.is_primary.desc(), ResumeModel.created_at.desc())
+    )
+    if model_resume is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No resume found. Please create a resume first."
+        )
+
+    domain_app = _to_domain(model_app)
+    domain_resume = Resume(
+        entity_id=model_resume.id,
+        user_id=model_resume.user_id,
+        title=model_resume.title,
+        raw_text=model_resume.raw_text,
+        is_primary=model_resume.is_primary,
+    )
+
+    tailor_service = AITailorService()
+    result = tailor_service.execute(application=domain_app, resume=domain_resume)
+
+    return {
+        "application_id": str(model_app.id),
+        "resume_title": model_resume.title,
+        "tailored_bullets": result["data"]["tailored_bullets"],
+        "cover_letter_draft": result["data"]["cover_letter_draft"],
+    }

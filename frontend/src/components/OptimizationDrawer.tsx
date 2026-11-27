@@ -1,328 +1,434 @@
-import React, { useState, useEffect } from 'react';
-import type { JobApplication, OptimizationArtifact } from '../types/crm';
+import React, {useEffect, useState} from 'react';
+import {crmApi} from '../services/api';
+import type {JobApplication, KeywordAuditResult, TailorResult} from '../types/crm'
 import {
-  X,
-  SearchCheck,
-  Sparkles,
-  Building2,
-  Copy,
-  Check,
-  AlertTriangle,
-  CheckCircle2,
-  ExternalLink
+    AlertTriangle,
+    Building2,
+    Check,
+    CheckCircle2,
+    Copy,
+    ExternalLink,
+    Flame,
+    MapPin,
+    RotateCw,
+    Save,
+    Sparkles,
+    Target,
+    X
 } from 'lucide-react';
 
 interface OptimizationDrawerProps {
-  application: JobApplication;
-  onClose: () => void;
-  // Optional pre-loaded artifact or generator handler
-  initialArtifact?: OptimizationArtifact | null;
-  onRunAudit?: (applicationId: string) => Promise<OptimizationArtifact>;
+    application: JobApplication | null;
+    isOpen: boolean;
+    onClose: () => void;
+    onApplicationUpdated: () => void;
 }
 
-// Fallback sample data if no artifact has been generated yet
-const DEFAULT_MOCK_ARTIFACT: OptimizationArtifact = {
-  match_score: 82,
-  missing_keywords: ['Kubernetes', 'Alembic', 'AWS App Runner', 'CI/CD'],
-  buzzword_flags: ['hardworking self-starter', 'team player'],
-  tailored_bullets: [
-    'Engineered high-throughput asynchronous REST APIs using FastAPI and PostgreSQL, reducing latency by 28%.',
-    'Architected relational schema migrations using Alembic and SQLAlchemy 2.0 with zero-downtime deployment safety.',
-    'Packaged backend microservices into multi-stage Docker containers with automated pytest CI pipelines.',
-  ],
-  company_news: [
-    'Announced multi-region cloud infrastructure expansion to support enterprise growth.',
-    'Recent tech blog post highlights migration toward event-driven asynchronous microservices.',
-    'Talking Point: Ask the team how they manage zero-downtime database schema migrations during canary releases.',
-  ],
-};
-
 export const OptimizationDrawer: React.FC<OptimizationDrawerProps> = ({
-  application,
-  onClose,
-  initialArtifact,
-  onRunAudit,
-}) => {
-  const [activeTab, setActiveTab] = useState<'audit' | 'bullets' | 'prep'>('audit');
-  const [artifact, setArtifact] = useState<OptimizationArtifact>(() => {
-    if (initialArtifact) return initialArtifact;
-    return {
-      ...DEFAULT_MOCK_ARTIFACT,
-      match_score: application.match_score ?? DEFAULT_MOCK_ARTIFACT.match_score,
+                                                                          application,
+                                                                          isOpen,
+                                                                          onClose,
+                                                                          onApplicationUpdated,
+                                                                      }) => {
+    const [audit, setAudit] = useState<KeywordAuditResult | null>(null);
+    const [loadingAudit, setLoadingAudit] = useState(false);
+    const [notes, setNotes] = useState('');
+    const [savingNotes, setSavingNotes] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [activeTab, setActiveTab] = useState<'audit' | 'tailor'>('audit');
+    const [tailorData, setTailorData] = useState<TailorResult | null>(null);
+    const [loadingTailor, setLoadingTailor] = useState(false);
+    const [copiedField, setCopiedField] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (application && isOpen) {
+            setNotes(application.notes || '');
+            runAudit(application.id);
+        } else {
+            setAudit(null);
+            setError(null);
+        }
+    }, [application?.id, isOpen]);
+
+    const runAudit = async (appId: string) => {
+        try {
+            setLoadingAudit(true);
+            setError(null);
+            const data = await crmApi.auditApplication(appId);
+            setAudit(data);
+            onApplicationUpdated();
+        } catch (err: any) {
+            setError(err.message || 'Failed to run keyword audit.');
+        } finally {
+            setLoadingAudit(false);
+        }
     };
-  });
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [isRunning, setIsRunning] = useState(false);
 
-  const handleCopy = (text: string, index: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIndex(index);
-    setTimeout(() => setCopiedIndex(null), 2000);
-  };
+    const handleSaveNotes = async () => {
+        if (!application) return;
+        try {
+            setSavingNotes(true);
+            await crmApi.updateStage(application.id, application.stage, notes);
+            onApplicationUpdated();
+        } catch (err: any) {
+            setError(err.message || 'Failed to update notes');
+        } finally {
+            setSavingNotes(false);
+        }
+    };
+    console.log("OptimizationDrawer render state:", {isOpen, application});
 
-  const handleRerun = async () => {
-    if (!onRunAudit) return;
-    try {
-      setIsRunning(true);
-      const updated = await onRunAudit(application.id);
-      setArtifact(updated);
-    } finally {
-      setIsRunning(false);
-    }
-  };
+    if (!isOpen || !application) return null;
 
-  const matchPct = Math.round(artifact.match_score);
+    const score = audit?.match_score ?? application.match_score ?? 0;
+    const scoreColor =
+        score >= 70
+            ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
+            : score >= 40
+                ? 'text-amber-600 bg-amber-50 border-amber-200'
+                : 'text-rose-600 bg-rose-50 border-rose-200';
 
-  useEffect(() => {
-    if (onRunAudit && application.id) {
-      setIsRunning(true);
-      onRunAudit(application.id)
-          .then((liveArtifact) => {
-            setArtifact(liveArtifact);
-          })
-      .catch((err) => {
-        console.log('Audit failed', err);
-      })
-          .finally(() => {
-            setIsRunning(false);
-          });
-    }
-  }, [application.id]);
+    const handleGenerateTailoring = async () => {
+        if (!application?.id) return;
+        try {
+            setLoadingTailor(true);
+            const data = await crmApi.tailorApplication(application.id);
+            setTailorData(data);
+        } catch (err: any) {
+            alert(err.message || 'Failed to tailor application');
+        } finally {
+            setLoadingTailor(false);
+        }
+    };
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
+    const copyToClipboard = (text: string, fieldId: string) => {
+        navigator.clipboard.writeText(text);
+        setCopiedField(fieldId);
+        setTimeout(() => setCopiedField(null), 2000);
+    };
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-xl bg-white shadow-2xl flex flex-col">
-          {/* 1. Drawer Header */}
-          <div className="px-6 py-5 border-b border-slate-200 bg-slate-50 flex items-start justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                  {application.stage}
-                </span>
-                <span className="text-xs text-slate-400">Optimization Workspace</span>
-              </div>
-              <h2 className="text-lg font-bold text-slate-900 leading-snug">
-                {application.job_title}
-              </h2>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                <span className="font-medium text-slate-700">{application.company_name}</span>
-                {application.location && <span>• {application.location}</span>}
-              </div>
-            </div>
+    return (
+        <div className="fixed inset-0 z-50 overflow-hidden">
+            {/* Backdrop */}
+            <div
+                className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
+                onClick={onClose}
+            />
 
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition"
-              title="Close drawer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+            <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+                <div className="w-screen max-w-xl bg-white shadow-2xl flex flex-col border-l border-slate-200">
 
-          {/* 2. Navigation Tabs */}
-          <div className="flex border-b border-slate-200 px-6 bg-white text-xs font-semibold">
-            <button
-              onClick={() => setActiveTab('audit')}
-              className={`py-3 px-3 border-b-2 flex items-center gap-1.5 transition ${
-                activeTab === 'audit'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <SearchCheck className="w-4 h-4" />
-              <span>Keyword Audit</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('bullets')}
-              className={`py-3 px-3 border-b-2 flex items-center gap-1.5 transition ${
-                activeTab === 'bullets'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>AI Bullets</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('prep')}
-              className={`py-3 px-3 border-b-2 flex items-center gap-1.5 transition ${
-                activeTab === 'prep'
-                  ? 'border-amber-500 text-amber-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>Interview Prep</span>
-              {application.stage === 'Interviewing' && (
-                <span className="w-2 h-2 rounded-full bg-amber-500 ml-1" />
-              )}
-            </button>
-          </div>
-
-          {/* 3. Drawer Scrollable Body */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            {/* TAB 1: KEYWORD AUDIT */}
-            {activeTab === 'audit' && (
-              <div className="space-y-6">
-                {/* Match Score Card */}
-                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      ATS Match Score
-                    </span>
-                    <span className={`text-xl font-extrabold ${
-                      matchPct >= 75 ? 'text-emerald-600' : matchPct >= 50 ? 'text-amber-600' : 'text-slate-600'
-                    }`}>
-                      {matchPct}%
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        matchPct >= 75 ? 'bg-emerald-500' : matchPct >= 50 ? 'bg-amber-500' : 'bg-slate-400'
-                      }`}
-                      style={{ width: `${matchPct}%` }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-2">
-                    Evaluated against your active primary resume using NLTK term frequency analysis.
-                  </p>
-                </div>
-
-                {/* Missing Keywords ("Must-Haves") */}
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2.5 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-500" />
-                    <span>Missing High-Priority Keywords</span>
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5">
-                    {artifact.missing_keywords.map((kw) => (
-                      <span
-                        key={kw}
-                        className="px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
-                      >
-                        + {kw}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-1.5">
-                    Incorporate these keywords into your application bullets or cover letter to pass automated screening.
-                  </p>
-                </div>
-
-                {/* Buzzword Warnings */}
-                {artifact.buzzword_flags && artifact.buzzword_flags.length > 0 && (
-                  <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
-                      <span className="text-amber-500 font-bold">⚠️</span>
-                      <span>Buzzwords Flagged</span>
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5">
-                      {artifact.buzzword_flags.map((bw) => (
-                        <span
-                          key={bw}
-                          className="px-2.5 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 line-through"
+                    {/* Drawer Header */}
+                    <div className="bg-[#1B365D] text-white px-6 py-4 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Target className="w-5 h-5 text-blue-300"/>
+                            <div>
+                                <h2 className="text-sm font-bold">Optimization & Keyword Audit</h2>
+                                <p className="text-xs text-blue-200">ATS match optimization and interview
+                                    preparation</p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={onClose}
+                            className="text-blue-200 hover:text-white p-1 rounded-md hover:bg-[#2F5496] transition"
                         >
-                          "{bw}"
-                        </span>
-                      ))}
+                            <X className="w-5 h-5"/>
+                        </button>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1.5">
-                      Replace unquantified clichés with measurable results and action verbs.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* TAB 2: AI TAILORED BULLETS */}
-            {activeTab === 'bullets' && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Targeted Accomplishment Bullets
-                  </h4>
-                  <span className="text-[11px] text-slate-400">Structured for ATS</span>
-                </div>
+                    {/* Tab Switcher */}
+                    <div className="flex border-b border-slate-200 px-6 bg-slate-50/50">
+                        <button
+                            onClick={() => setActiveTab('audit')}
+                            className={`py-3 px-4 text-xs font-bold border-b-2 transition ${
+                                activeTab === 'audit'
+                                    ? 'border-blue-600 text-blue-600'
+                                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                            }`}
+                        >
+                            Keyword Audit & Match
+                        </button>
+                        <button
+                            onClick={() => {
+                                setActiveTab('tailor');
+                                if (!tailorData) handleGenerateTailoring();
+                            }}
+                            className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition ${
+                                activeTab === 'tailor'
+                                    ? 'border-blue-600 text-blue-600'
+                                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                            }`}
+                        >
+                            <Sparkles className="w-3.5 h-3.5 text-blue-500"/>
+                            Tailor & Cover Letter
+                        </button>
+                    </div>
 
-                <div className="space-y-3">
-                  {artifact.tailored_bullets.map((bullet, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3.5 rounded-lg border border-slate-200 bg-white hover:border-blue-300 transition-all text-xs text-slate-700 leading-relaxed flex items-start justify-between gap-3 group"
-                    >
-                      <span>• {bullet}</span>
-                      <button
-                        onClick={() => handleCopy(bullet, idx)}
-                        className="shrink-0 p-1.5 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition"
-                        title="Copy bullet"
-                      >
-                        {copiedIndex === idx ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
+                    {/* Tab Content */}
+                    <div className="p-6 space-y-6">
+                        {activeTab === 'audit' ? (
+                            /* Existing Audit & Match View */
+                            <>{/* Your existing audit gauges, missing keywords, and notes here */}</>
                         ) : (
-                          <Copy className="w-4 h-4" />
+                            /* Tailored Content View */
+                            <div className="space-y-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h3 className="text-sm font-bold text-slate-900">AI Tailored Content</h3>
+                                        <p className="text-xs text-slate-500">
+                                            Aligned with {tailorData?.resume_title || 'active resume'}
+                                        </p>
+                                    </div>
+                                    <button
+                                        onClick={handleGenerateTailoring}
+                                        disabled={loadingTailor}
+                                        className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition disabled:opacity-50"
+                                    >
+                                        {loadingTailor ? 'Generating...' : 'Re-Generate'}
+                                    </button>
+                                </div>
+
+                                {/* Tailored Bullets */}
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-xs font-bold text-slate-800">
+                                            Recommended Resume Bullets
+                                        </label>
+                                    </div>
+                                    <div className="space-y-2">
+                                        {tailorData?.tailored_bullets?.map((bullet, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 flex items-start justify-between gap-2"
+                                            >
+                                                <span>• {bullet}</span>
+                                                <button
+                                                    onClick={() => copyToClipboard(bullet, `bullet-${idx}`)}
+                                                    className="text-slate-400 hover:text-blue-600 shrink-0 p-1"
+                                                    title="Copy bullet"
+                                                >
+                                                    {copiedField === `bullet-${idx}` ? (
+                                                        <Check className="w-3.5 h-3.5 text-emerald-600"/>
+                                                    ) : (
+                                                        <Copy className="w-3.5 h-3.5"/>
+                                                    )}
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Cover Letter Draft */}
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-xs font-bold text-slate-800">
+                                            Generated Cover Letter Draft
+                                        </label>
+                                        <button
+                                            onClick={() =>
+                                                copyToClipboard(tailorData?.cover_letter_draft || '', 'cover-letter')
+                                            }
+                                            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-semibold"
+                                        >
+                                            {copiedField === 'cover-letter' ? (
+                                                <>
+                                                    <Check className="w-3.5 h-3.5 text-emerald-600"/>
+                                                    <span>Copied!</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Copy className="w-3.5 h-3.5"/>
+                                                    <span>Copy Letter</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    <textarea
+                                        readOnly
+                                        rows={8}
+                                        value={tailorData?.cover_letter_draft || ''}
+                                        className="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
                         )}
-                      </button>
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
 
-            {/* TAB 3: INTERVIEW PREP CHEAT SHEET */}
-            {activeTab === 'prep' && (
-              <div className="space-y-4">
-                <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-                  💡 <strong>Interview Intelligence:</strong> Compiled talking points, recent public news, and reverse-interview questions tailored for <strong>{application.company_name}</strong>.
-                </div>
+                    {/* Drawer Body */}
+                    <div className="flex-1 overflow-y-auto p-6 space-y-6">
 
-                <div className="space-y-3">
-                  {artifact.company_news && artifact.company_news.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 leading-relaxed flex items-start gap-2.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <span>{item}</span>
+                        {/* Target Job Info Card */}
+                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900">{application.job_title}</h3>
+                                    <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+                    <span className="flex items-center gap-1 font-medium text-slate-700">
+                      <Building2 className="w-3.5 h-3.5 text-slate-400"/>
+                        {application.company_name}
+                    </span>
+                                        {application.location && (
+                                            <span className="flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400"/>
+                                                {application.location}
+                      </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {application.source_url && (
+                                    <a
+                                        href={application.source_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded border border-blue-200 transition"
+                                        title="Open original job posting"
+                                    >
+                                        <ExternalLink className="w-4 h-4"/>
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Match Score Banner */}
+                        <div className={`p-4 rounded-xl border flex items-center justify-between ${scoreColor}`}>
+                            <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider block opacity-75">
+                  Semantic Keyword Alignment
+                </span>
+                                <span className="text-3xl font-black">{Math.round(score)}%</span>
+                                <span className="text-xs ml-2 opacity-80">
+                  Targeted against: <strong className="underline">{audit?.resume_title || 'Primary Resume'}</strong>
+                </span>
+                            </div>
+                            <button
+                                onClick={() => runAudit(application.id)}
+                                disabled={loadingAudit}
+                                className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-white rounded-lg border border-current shadow-xs hover:opacity-80 transition disabled:opacity-50"
+                            >
+                                <RotateCw className={`w-3.5 h-3.5 ${loadingAudit ? 'animate-spin' : ''}`}/>
+                                {loadingAudit ? 'Auditing...' : 'Re-Audit'}
+                            </button>
+                        </div>
+
+                        {/* Error Message */}
+                        {error && (
+                            <div
+                                className="p-3 text-xs bg-red-50 text-red-700 rounded-lg border border-red-200 flex items-center gap-2">
+                                <AlertTriangle className="w-4 h-4 shrink-0"/>
+                                <span>{error}</span>
+                            </div>
+                        )}
+
+                        {/* Matched Keywords */}
+                        <div>
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 mb-2">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600"/>
+                                Matched Skills ({audit?.matched_keywords?.length || 0})
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {audit?.matched_keywords && audit.matched_keywords.length > 0 ? (
+                                    audit.matched_keywords.map((kw) => (
+                                        <span
+                                            key={kw}
+                                            className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md font-medium"
+                                        >
+                      {kw}
+                    </span>
+                                    ))
+                                ) : (
+                                    <span className="text-xs text-slate-400">None detected yet.</span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Missing Keywords */}
+                        <div>
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 mb-2">
+                                <AlertTriangle className="w-4 h-4 text-amber-600"/>
+                                Missing Job Post Keywords ({audit?.missing_keywords?.length || 0})
+                            </div>
+                            <p className="text-[11px] text-slate-500 mb-2">
+                                Consider adding these keywords into your resume bullets or cover letter:
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {audit?.missing_keywords && audit.missing_keywords.length > 0 ? (
+                                    audit.missing_keywords.map((kw) => (
+                                        <span
+                                            key={kw}
+                                            className="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-medium"
+                                        >
+                      + {kw}
+                    </span>
+                                    ))
+                                ) : (
+                                    <span className="text-xs text-slate-400">No high-frequency gaps found!</span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Buzzword Flags */}
+                        {audit?.buzzword_flags && audit.buzzword_flags.length > 0 && (
+                            <div className="bg-rose-50 border border-rose-200 rounded-lg p-3">
+                                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 mb-1">
+                                    <Flame className="w-4 h-4 text-rose-600"/>
+                                    ATS Cliché / Buzzword Flags
+                                </div>
+                                <p className="text-[11px] text-rose-600 mb-2">
+                                    Replace these generic phrases with measurable, quantifiable accomplishments:
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {audit.buzzword_flags.map((bw) => (
+                                        <span
+                                            key={bw}
+                                            className="text-xs bg-white text-rose-700 border border-rose-300 px-2 py-0.5 rounded-md font-semibold"
+                                        >
+                      {bw}
+                    </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Job Description (Preserves spacing & bullets) */}
+                        <div>
+                            <label className="text-xs font-bold text-slate-800 block mb-1">
+                                Parsed Job Description
+                            </label>
+                            <div
+                                className="max-h-48 overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap leading-relaxed">
+                                {application.description}
+                            </div>
+                        </div>
+
+                        {/* Application Notes */}
+                        <div>
+                            <label className="text-xs font-bold text-slate-800 block mb-1">
+                                Candidate Notes / Referral Log
+                            </label>
+                            <textarea
+                                rows={3}
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                placeholder="Interview questions, salary expectations, recruiter details..."
+                                className="w-full text-xs p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                            />
+                            <div className="mt-2 flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={handleSaveNotes}
+                                    disabled={savingNotes}
+                                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#1B365D] hover:bg-[#2F5496] text-white rounded-lg transition disabled:opacity-50"
+                                >
+                                    <Save className="w-3.5 h-3.5"/>
+                                    {savingNotes ? 'Saving...' : 'Save Notes'}
+                                </button>
+                            </div>
+                        </div>
+
                     </div>
-                  ))}
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* 4. Drawer Footer */}
-          <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
-            {onRunAudit ? (
-              <button
-                onClick={handleRerun}
-                disabled={isRunning}
-                className="px-3.5 py-2 font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{isRunning ? 'Auditing...' : 'Re-Run Optimization'}</span>
-              </button>
-            ) : (
-              <span className="text-slate-400 text-[11px]">Synced with backend engine</span>
-            )}
-
-            <button
-              onClick={onClose}
-              className="px-3.5 py-2 font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
-            >
-              Close
-            </button>
-          </div>
+            </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 };
