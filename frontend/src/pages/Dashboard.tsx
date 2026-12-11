@@ -4,10 +4,11 @@ import {crmApi} from '../services/api';
 import {TableView} from '../components/TableView';
 import {KanbanView} from '../components/KanbanView';
 import {OptimizationDrawer} from '../components/OptimizationDrawer';
-// import {AddJobModal} from '../components/AddJobModal';
+import {AddJobModal} from '../components/AddJobModal';
 // import {ResumeModal} from '../components/ResumeModal';
-import { ResumeManagerModal } from '../components/ResumeManagerModal';
-import { AddApplicationModal } from '../components/AddApplicationModal';
+import {ResumeManagerModal} from '../components/ResumeManagerModal';
+import {AddApplicationModal} from '../components/AddApplicationModal';
+import {EditApplicationModal} from '../components/EditApplicationModal';
 import {
     AlertCircle,
     Briefcase,
@@ -38,6 +39,8 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
     const [isLoading, setIsLoading] = useState(false);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isResumeModalOpen, setIsResumeModalOpen] = useState(false);
+    const [editingApplication, setEditingApplication] = useState<JobApplication | null>(null);
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
 
@@ -76,11 +79,6 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
         )
     })
 
-    // const handleCreateApplication = async (newJob: any) => {
-    //     await crmApi.createApplication(newJob);
-    //     await loadDashboardData();
-    // }
-
     // Handle stage transitions via backend PATCH
     const handleStageChange = async (appId: string, newStage: ApplicationStage) => {
         try {
@@ -102,6 +100,15 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
         } catch (err: any) {
             setErrorMessage(err.message);
         }
+    };
+
+    const handleOpenEdit = (app: JobApplication) => {
+        setEditingApplication(app);
+        setIsEditModalOpen(true);
+    };
+
+    const handleApplicationUpdated = (updated: JobApplication) => {
+        setApplications((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
     };
 
     return (
@@ -316,23 +323,19 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
                             applications={displayedApplications}
                             onStageChange={handleStageChange}
                             onSelectApplication={(app) => {
-                                // console.log("Dashboard received selected app:", app);
                                 setActiveOptApp(app)
                             }}
+                            onEdit={handleOpenEdit}
                             onDelete={handleDelete}
-                            // onOptimize={(app) => setActiveOptApp(app)}
+                            onOptimize={(app) => setActiveOptApp(app)}
                         />
                     ) : (
                         <KanbanView
                             applications={displayedApplications}
                             onStageChange={handleStageChange}
                             onOptimize={(app) => setActiveOptApp(app)}
-                            // onSelectApplication={(app) => {
-                            //     // console.log("Dashboard received selected app:", app);
-                            //     setSelectedAppForAudit(app)
-                            // }}
+                            onEdit={handleOpenEdit}
                             onDelete={handleDelete}
-                            // onOptimize={(app) => setActiveOptApp(app)}
                         />
                     )}
                 </section>
@@ -355,10 +358,10 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
                 />
             )}
 
-            <AddApplicationModal
+            <AddJobModal
                 isOpen={isAddModalOpen}
                 onClose={() => setIsAddModalOpen(false)}
-                onApplicationCreated={() => {
+                onJobAdded={() => {
                     loadDashboardData(searchQuery, selectedStage)
                 }}
                 // onSubmit={handleCreateApplication}
@@ -370,6 +373,16 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
                 onPrimaryResumeChanged={() => {
                     loadDashboardData(searchQuery, selectedStage);
                 }}
+            />
+
+            <EditApplicationModal
+                isOpen={isEditModalOpen}
+                application={editingApplication}
+                onClose={() => {
+                    setIsEditModalOpen(false);
+                    setEditingApplication(null);
+                }}
+                onApplicationUpdated={handleApplicationUpdated}
             />
         </div>
     );

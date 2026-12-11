@@ -92,3 +92,13 @@ export interface TailorResult {
     tailored_bullets: string[];
     cover_letter_draft: string;
 }
+
+export interface CompanyResearchResult {
+  application_id: string;
+  company_name: string;
+  job_title: string;
+  news_summary: string;
+  prep_questions: string[];
+  talking_points: string[];
+  fetched_at: string;
+}

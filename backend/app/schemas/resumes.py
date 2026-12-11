@@ -20,3 +20,9 @@ class ResumeResponse(BaseModel):
     is_primary: bool
     created_at: datetime
     updated_at: datetime
+
+
+class ResumeUpdateRequest(BaseModel):
+    title: str | None = None
+    raw_text: str | None = None
+    is_primary: bool | None = None

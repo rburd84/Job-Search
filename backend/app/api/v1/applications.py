@@ -218,69 +218,6 @@ async def create_application(
     return _to_response(created)
 
 
-@router.post("/{application_id}/optimaize")
-async def optimaize_application(
-        application_id: UUID,
-        claims: dict = Depends(get_current_user_claims),
-        db: AsyncSession = Depends(get_db_session),
-) -> dict:
-    user_id = UUID(claims["sub"])
-
-    model_app = await db.scalar(
-        select(JobApplicationModel)
-        .options(selectinload(JobApplicationModel.company))
-        .where(
-            JobApplicationModel.id == application_id,
-            JobApplicationModel.user_id == user_id,
-        )
-    )
-    if model_app is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
-
-    model_resume = await db.scalar(
-        select(ResumeModel).where(
-            ResumeModel.user_id == user_id,
-            ResumeModel.is_primary == True,
-        )
-    )
-    if model_resume is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_BAD_REQUEST,
-            detail="No active primary resume found. Please upload a resume first."
-        )
-
-    domain_app = _to_domain(model_app)
-    domain_resume = Resume(
-        entity_id=model_resume.id,
-        user_id=model_resume.user_id,
-        title=model_resume.title,
-        raw_text=model_resume.raw_text,
-        is_primary=model_resume.is_primary,
-    )
-
-    audit_service = KeywordAuditService()
-    audit_result = audit_service.execute(domain_app, domain_resume)
-
-    tailor_service = AITailorService()
-    tailor_result = tailor_service.execute(domain_app, domain_resume)
-
-    research_service = ResearchWorkerService()
-    research_result = research_service.execute(domain_app, domain_resume)
-
-    calculated_score = audit_result["result"]["match_score"]
-    model_app.match_score = calculated_score
-    await db.commit()
-
-    return {
-        "match_score": calculated_score,
-        "matched_keywords": audit_result["result"]["matched_keywords"],
-        "missing_keywords": audit_result["result"]["missing_keywords"],
-        "buzzword_flags": audit_result["result"]["buzzword_flags"],
-        "tailored_bullets": tailor_result["result"]["tailored_bullets"],
-        "company_news": research_result["result"]["prep_questions"],
-    }
-
-
 @router.get("/export/csv")
 async def export_applications_csv(
         claims: dict = Depends(get_current_user_claims),
@@ -515,7 +452,7 @@ async def audit_application_keywords(
         "buzzword_flags": result["data"]["buzzword_flags"],
     }
 
-
+@router.get("/{application_id}/tailor")
 @router.post("/{application_id}/tailor")
 async def tailor_application_content(
         application_id: UUID,
@@ -561,9 +498,67 @@ async def tailor_application_content(
     tailor_service = AITailorService()
     result = tailor_service.execute(application=domain_app, resume=domain_resume)
 
+    # return {
+    #     "application_id": str(model_app.id),
+    #     "resume_title": model_resume.title,
+    #     "tailored_bullets": result["data"]["tailored_bullets"],
+    #     "cover_letter_draft": result["data"]["cover_letter_draft"],
+    # }
+    return result["data"]
+
+
+@router.post("/{application_id}/research")
+async def generate_company_research(
+    application_id: UUID,
+    claims: dict = Depends(get_current_user_claims),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    user_id = UUID(claims["sub"])
+
+    # 1. Fetch application with joined company
+    model_app = await db.scalar(
+        select(JobApplicationModel)
+        .options(selectinload(JobApplicationModel.company))
+        .where(
+            JobApplicationModel.id == application_id,
+            JobApplicationModel.user_id == user_id,
+        )
+    )
+    if model_app is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Application not found."
+        )
+
+    company_name = model_app.company.name if model_app.company else "Target Employer"
+
+    # 2. Instantiate Domain Entity & Run DossierWorkerService
+    # domain_company = Company(
+    #     entity_id=model_app.company_id,
+    #     name=company_name,
+    # )
+    research_worker = ResearchWorkerService()
+    research = research_worker.generate_interview_intel(
+        company_name=company_name,
+        job_title=model_app.job_title,
+        description=model_app.description,
+    )
+    # research = research_worker.trigger_on_interview(domain_company)
+
+    # 3. Enrich with role-targeted prep questions
+    # role_questions = [
+    #     f"What are the highest-priority milestones for the {model_app.job_title} role in the first 90 days?",
+    #     f"How does the engineering team at {company_name} handle tech debt, CI/CD, and production deployments?",
+    #     "Can you walk me through the typical lifecycle of a feature from conception to release?",
+    #     "What does the cross-functional collaboration between Product, Design, and Engineering look like day-to-day?",
+    # ]
+
     return {
         "application_id": str(model_app.id),
-        "resume_title": model_resume.title,
-        "tailored_bullets": result["data"]["tailored_bullets"],
-        "cover_letter_draft": result["data"]["cover_letter_draft"],
+        "company_name": company_name,
+        "job_title": model_app.job_title,
+        "news_summary": research["news_summary"],
+        "prep_questions": research["prep_questions"],
+        "talking_points": research["talking_points"],
+        "fetched_at": datetime.now(UTC).isoformat(),
     }

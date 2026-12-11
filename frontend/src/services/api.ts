@@ -3,11 +3,11 @@ import type {
     ApplicationStage,
     CreateApplicationPayload,
     JobApplication,
+    KeywordAuditResult,
     OptimizationArtifact,
     Resume,
-    ResumeCreatePayload,
-    KeywordAuditResult,
-    TailorResult
+    TailorResult,
+    CompanyResearchResult
 } from "../types/crm";
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
@@ -40,7 +40,7 @@ export const crmApi = {
         applicationId: string,
         nextStage?: ApplicationStage,
         notes?: string
-        ): Promise<JobApplication> {
+    ): Promise<JobApplication> {
         const body: Record<string, any> = {};
         if (nextStage !== undefined) body.stage = nextStage;
         if (notes !== undefined) body.notes = notes;
@@ -94,29 +94,6 @@ export const crmApi = {
         document.body.removeChild(a);
     },
 
-    // async createApplication(payload: {
-    //     job_title: string;
-    //     company_name: string;
-    //     location?: string;
-    //     source_url?: string;
-    //     description: string;
-    //     stage?: ApplicationStage;
-    // }): Promise<JobApplication> {
-    //     const res = await fetch(`${API_BASE}/applications/`, {
-    //         method: 'POST',
-    //         headers: getAuthHeaders(),
-    //         body: JSON.stringify({
-    //             ...payload,
-    //             stage: payload.stage || 'Wishlist',
-    //         }),
-    //     });
-    //     if (!res.ok) {
-    //         const err = await res.json().catch(() => ({}));
-    //         throw new Error(err.detail || `Failed to create application: HTTP ${res.status}`);
-    //     }
-    //     return res.json();
-    // },
-
     async createApplication(payload: CreateApplicationPayload): Promise<JobApplication> {
         const res = await fetch(`${API_BASE}/applications`, {
             method: 'POST',
@@ -135,6 +112,35 @@ export const crmApi = {
                     ? err.detail.map((d: any) => `${d.loc?.[1] || 'Field'}: ${d.msg}`).join(', ')
                     : err.detail || 'Failed to create application';
             throw new Error(message);
+        }
+
+        return res.json();
+    },
+
+    async updateApplication(
+        id: string,
+        payload: {
+            job_title?: string;
+            location?: string;
+            source_url?: string;
+            description?: string;
+            stage?: ApplicationStage;
+            notes?: string;
+        }
+    ): Promise<JobApplication> {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE}/applications/${id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to update job application');
         }
 
         return res.json();
@@ -168,18 +174,45 @@ export const crmApi = {
         return res.json();
     },
 
-    async createResume(payload: ResumeCreatePayload): Promise<Resume> {
+    async createResume(payload: { title: string; raw_text: string; is_primary?: boolean }): Promise<Resume> {
+        const token = localStorage.getItem('token');
         const res = await fetch(`${API_BASE}/resumes`, {
             method: 'POST',
-            headers: {...getAuthHeaders(), 'Content-Type': 'application/json'},
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
             body: JSON.stringify({
-                ...payload,
+                title: payload.title.trim(),
+                raw_text: payload.raw_text.trim(),
                 is_primary: payload.is_primary ?? true,
             }),
         });
+
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `Failed to save resume`);
+            throw new Error(err.detail || 'Failed to create resume');
+        }
+
+        return res.json();
+    },
+
+    async updateResume(
+        id: string,
+        payload: { title?: string; raw_text?: string; is_primary?: boolean }
+    ): Promise<Resume> {
+        const res = await fetch(`${API_BASE}/resumes/${id}`, {
+            method: 'PATCH',
+            headers: {
+                ...getAuthHeaders(),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `Failed to update resume`);
         }
         return res.json();
     },
@@ -267,23 +300,48 @@ export const crmApi = {
             throw new Error(err.detail || 'Failed to generate tailored content.');
         }
         return res.json();
+    },
+
+    async getCompanyResearch(applicationId: string): Promise<CompanyResearchResult> {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE}/applications/${applicationId}/research`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to generate interview dossier');
+        }
+
+        return res.json();
+    },
+
+    async parseResumeDocument(file: File): Promise<{
+        filename: string;
+        suggested_title: string;
+        extracted_text: string;
+        character_count: number;
+    }> {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const token = localStorage.getItem('token') || '';
+        const res = await fetch(`${API_BASE}/resumes/parse-document`, {
+            method: 'POST',
+            headers: {
+                ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: formData,
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to parse resume document');
+        }
+        return res.json();
     }
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -6,6 +6,7 @@ import {
     Building2,
     Calendar,
     ChevronDown,
+    Edit2,
     ExternalLink,
     MapPin,
     SearchCheck,
@@ -16,7 +17,9 @@ import {
 interface TableViewProps {
     applications: JobApplication[];
     onStageChange: (id: string, newStage: ApplicationStage) => Promise<void> | void;
-    onSelectApplication: (application: JobApplication) => void;
+    onSelectApplication: (app: JobApplication) => void;
+    onOptimize: (app: JobApplication) => void;
+    onEdit?: (app: JobApplication) => void;
     onDelete?: (id: string) => Promise<void> | void;
 }
 
@@ -32,6 +35,7 @@ export const TableView: React.FC<TableViewProps> = ({
                                                         applications,
                                                         onStageChange,
                                                         // onOptimize,
+                                                        onEdit,
                                                         onDelete,
                                                         onSelectApplication
                                                     }) => {
@@ -75,7 +79,7 @@ export const TableView: React.FC<TableViewProps> = ({
                         applications.map((app) => {
                             const badge = STAGE_STYLES[app.stage];
                             const allowedNextStages = VALID_TRANSITIONS[app.stage] || [];
-                            const matchPct = app.match_score ? Math.round(app.match_score) : null;
+                            // const matchPct = app.match_score ? Math.round(app.match_score) : null;
 
                             return (
                                 <tr key={app.id} className="hover:bg-slate-50/60 transition-colors">
@@ -169,28 +173,28 @@ export const TableView: React.FC<TableViewProps> = ({
 
                                     {/* 5. ATS Match Score */}
                                     <td className="px-4 py-3 whitespace-nowrap">
-  {typeof app.match_score === 'number' && app.match_score !== null ? (
-    <div className="flex flex-col gap-1 w-24">
+                                        {typeof app.match_score === 'number' && app.match_score !== null ? (
+                                            <div className="flex flex-col gap-1 w-24">
       <span className="text-xs font-bold text-slate-800">
         {Math.round(app.match_score)}%
       </span>
-      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-        <div
-          className={`h-full rounded-full ${
-            app.match_score >= 70
-              ? 'bg-emerald-500'
-              : app.match_score >= 40
-              ? 'bg-amber-500'
-              : 'bg-slate-400'
-          }`}
-          style={{ width: `${Math.max(5, app.match_score)}%` }}
-        />
-      </div>
-    </div>
-  ) : (
-    <span className="text-xs text-slate-400 italic">Not Audited</span>
-  )}
-</td>
+                                                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                                    <div
+                                                        className={`h-full rounded-full ${
+                                                            app.match_score >= 70
+                                                                ? 'bg-emerald-500'
+                                                                : app.match_score >= 40
+                                                                    ? 'bg-amber-500'
+                                                                    : 'bg-slate-400'
+                                                        }`}
+                                                        style={{width: `${Math.max(5, app.match_score)}%`}}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <span className="text-xs text-slate-400 italic">Not Audited</span>
+                                        )}
+                                    </td>
 
                                     {/* 6. Action Buttons */}
                                     <td className="py-4 px-4 text-right">
@@ -206,6 +210,15 @@ export const TableView: React.FC<TableViewProps> = ({
                                                 className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-md transition"
                                             >
                                                 <SearchCheck className="w-4 h-4"/>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => onEdit?.(app)}
+                                                className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition"
+                                                title="Edit Application"
+                                            >
+                                                <Edit2 className="w-3.5 h-3.5"/>
                                             </button>
 
                                             {app.stage === 'Interviewing' && (

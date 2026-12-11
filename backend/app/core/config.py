@@ -17,7 +17,7 @@ try:
 
         allowed_origins: str = "http://localhost:5173"
 
-        openai_url: str = ""
+        openai_api_key: str = ""
         openai_model: str = "gpt-6-luna"
 
         model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -48,7 +48,7 @@ except ImportError:
         allowed_origins: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
 
         openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-        openai_model: str = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+        openai_model: str = "gpt-6-luna"
 
         @property
         def cors_origins(self) -> list[str]:

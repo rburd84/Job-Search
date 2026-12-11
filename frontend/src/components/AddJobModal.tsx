@@ -1,211 +1,269 @@
-import React, { useState } from 'react';
-import type { ApplicationStage } from '../types/crm';
-import { X, Plus, Building2, MapPin, Link2, FileText, Briefcase } from 'lucide-react';
+import React, {useState} from 'react';
+import type {ApplicationStage, JobApplication} from '../types/crm';
+import {crmApi} from '../services/api'
+import {
+    AlertCircle,
+    Briefcase,
+    Building2,
+    FileText,
+    Link as LinkIcon,
+    Loader2,
+    MapPin,
+    PlusCircle,
+    StickyNote,
+    X,
+} from 'lucide-react';
 
 interface AddJobModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSubmit: (jobData: {
-    job_title: string;
-    company_name: string;
-    location?: string;
-    source_url?: string;
-    description: string;
-    stage: ApplicationStage;
-  }) => Promise<void>;
+    isOpen: boolean;
+    onClose: () => void;
+    onJobAdded?: (job: JobApplication) => void;
 }
 
-export const AddJobModal: React.FC<AddJobModalProps> = ({ isOpen, onClose, onSubmit }) => {
-  const [jobTitle, setJobTitle] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [location, setLocation] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [description, setDescription] = useState('');
-  const [stage, setStage] = useState<ApplicationStage>('Wishlist');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const STAGES: ApplicationStage[] = [
+    'Wishlist',
+    'Applied',
+    'Interviewing',
+    'Offer',
+    'Rejected',
+];
 
-  if (!isOpen) return null;
+export const AddJobModal: React.FC<AddJobModalProps> = ({isOpen, onClose, onJobAdded}) => {
+    const [jobTitle, setJobTitle] = useState('');
+    const [companyName, setCompanyName] = useState('');
+    const [location, setLocation] = useState('');
+    const [sourceUrl, setSourceUrl] = useState('');
+    const [description, setDescription] = useState('');
+    const [notes, setNotes] = useState('');
+    const [stage, setStage] = useState<ApplicationStage>('Wishlist');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!jobTitle.trim() || !companyName.trim() || !description.trim()) {
-      setError('Please fill in Job Title, Company Name, and Job Description.');
-      return;
+    if (!isOpen) return null;
+
+    const resetForm = () => {
+        setCompanyName('');
+        setJobTitle('');
+        setLocation('');
+        setStage('Wishlist');
+        setSourceUrl('');
+        setDescription('');
+        setNotes('');
+        setError(null);
+    };
+
+    const handleClose = () => {
+        resetForm();
+        onClose();
     }
 
-    try {
-      setIsSubmitting(true);
-      setError(null);
-      await onSubmit({
-        job_title: jobTitle.trim(),
-        company_name: companyName.trim(),
-        location: location.trim() || undefined,
-        source_url: sourceUrl.trim() || undefined,
-        description: description.trim(),
-        stage,
-      });
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!jobTitle.trim() || !companyName.trim() || !description.trim()) {
+            setError('Please fill in Job Title, Company Name, and Job Description.');
+            return;
+        }
 
-      // Reset form and close
-      setJobTitle('');
-      setCompanyName('');
-      setLocation('');
-      setSourceUrl('');
-      setDescription('');
-      setStage('Wishlist');
-      onClose();
-    } catch (err: any) {
-      setError(err.message || 'Failed to save application');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+        try {
+            setIsSubmitting(true);
+            setError(null);
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
+            const newApp = await crmApi.createApplication({
+                job_title: jobTitle.trim(),
+                company_name: companyName.trim(),
+                location: location.trim() || undefined,
+                source_url: sourceUrl.trim() || undefined,
+                description: description.trim(),
+                notes: notes.trim(),
+                stage,
+            });
 
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-blue-100 text-blue-700">
-                <Briefcase className="w-4 h-4" />
-              </div>
-              <h3 className="font-bold text-slate-900 text-sm">Add New Job Application</h3>
+            onJobAdded?.(newApp);
+            handleClose();
+        } catch (err: any) {
+            setError(err.message || 'Failed to save application');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+      {/* Outer Card: Fixed max height & flex col */}
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+
+        {/* --- Unified Header (Pinned) --- */}
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-blue-100 text-blue-700 rounded-xl">
+              <PlusCircle className="w-5 h-5" />
             </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Track New Job Application</h2>
+              <p className="text-xs text-slate-500">
+                Log a new target role to track stages, audits, and interview talking points.
+              </p>
+            </div>
           </div>
+          <button
+            onClick={handleClose}
+            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        {/* --- Form Wrapper --- */}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+
+          {/* Scrollable Form Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
             {error && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
-                ⚠️ {error}
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{error}</span>
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Job Title <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Senior Backend Engineer"
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            {/* Company & Job Title */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Company <span className="text-rose-500">*</span></span>
+                  Company Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Stripe"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Acme Corporation"
+                  className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Location</span>
+                <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+                  Job Title <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Remote / Seattle, WA"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  required
+                  value={jobTitle}
+                  onChange={(e) => setJobTitle(e.target.value)}
+                  placeholder="e.g. Senior Full-Stack Engineer"
+                  className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            {/* Location & Initial Stage */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
-                  <Link2 className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Job Posting URL</span>
+                <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  Location
                 </label>
                 <input
-                  type="url"
-                  placeholder="https://..."
-                  value={sourceUrl}
-                  onChange={(e) => setSourceUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g. San Francisco, CA (Hybrid)"
+                  className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-800 mb-1">
                   Initial Stage
                 </label>
                 <select
                   value={stage}
                   onChange={(e) => setStage(e.target.value as ApplicationStage)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium text-slate-700"
+                  className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition cursor-pointer"
                 >
-                  <option value="Wishlist">Wishlist (Default)</option>
-                  <option value="Applied">Applied</option>
-                  <option value="Interviewing">Interviewing</option>
+                  {STAGES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
+            {/* Posting URL */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-slate-400" />
-                <span>Job Description & Requirements <span className="text-rose-500">*</span></span>
+              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5 text-slate-400" />
+                Job Posting URL
               </label>
-              <textarea
-                required
-                rows={4}
-                placeholder="Paste the key responsibilities, requirements, and tech stack here for ATS keyword auditing..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              <input
+                type="url"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="https://company.com/careers/job/123"
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
               />
             </div>
 
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Saving...' : 'Add Application'}</span>
-              </button>
+            {/* Job Description */}
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-slate-400" />
+                Job Description <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                required
+                rows={5}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Paste the job requirements and responsibilities here for keyword auditing..."
+                className="w-full text-xs font-mono p-3 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
+              />
             </div>
-          </form>
-        </div>
+
+            {/* Notes */}
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                <StickyNote className="w-3.5 h-3.5 text-slate-400" />
+                Personal Notes & Contacts
+              </label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Referral name, salary target, interview rounds..."
+                className="w-full text-xs p-3 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
+              />
+            </div>
+          </div>
+
+          {/* --- Unified Footer (Pinned, Non-Clipping) --- */}
+          <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/90 flex items-center justify-end gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isSubmitting}
+              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-lg transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition disabled:opacity-50 flex items-center gap-1.5"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Adding...
+                </>
+              ) : (
+                'Add Application'
+              )}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

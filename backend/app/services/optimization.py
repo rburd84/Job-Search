@@ -1,9 +1,14 @@
 import csv
 import io
 import re
+
+import json
+import logging
+
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
+from urllib import response
 
 from app.domain.base import BaseEntity
 from app.domain.entities import (
@@ -11,6 +16,11 @@ from app.domain.entities import (
 )
 from app.domain.enums import ApplicationStage
 from app.services.base import BaseOptimizationService
+
+from openai import OpenAI, OpenAIError
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class KeywordAuditService(BaseOptimizationService):
@@ -112,10 +122,15 @@ class KeywordAuditService(BaseOptimizationService):
 class AITailorService(BaseOptimizationService):
     """Generate tailored resume bullet points and cover letter drafts"""
 
-    def __init__(self, model_name: str = "gpt-6-luna", api_key: str = "", timeout_sec: int = 20) -> None:
+    def __init__(
+            self,
+            model_name: str | None = None,
+            api_key: str | None = None,
+            timeout_sec: int = 30
+    ) -> None:
         super().__init__(service_name="AITailorService", timeout_sec=timeout_sec)
-        self._model_name: str = model_name
-        self._api_key: str = api_key
+        self._model_name: str = model_name or settings.openai_model
+        self._api_key: str = api_key or settings.openai_api_key
 
     def _build_structured_schema(self) -> dict[str, Any]:
         return {
@@ -128,18 +143,121 @@ class AITailorService(BaseOptimizationService):
             "additionalProperties": False,
         }
 
+    def _generate_with_llm(
+            self, job_title: str, company: str, description: str, resume_text: str
+    ) -> dict[str, Any]:
+        client = OpenAI(api_key=self._api_key, timeout=self.timeout_sec)
+
+        prompt = f"""You are an elite career strategist and ATS optimization expert.
+Analyze the candidate's resume and the job description below.
+
+COMPANY: {company}
+ROLE: {job_title}
+JOB DESCRIPTION:
+{description}
+
+CANDIDATE'S RESUME:
+{resume_text}
+
+Generate:
+1. 3 to 4 strong, quantifiable resume bullet points tailored to this specific job description that naturally integrate technical requirements and keywords found in the job posting while reflecting the candidate's background.
+2. A compelling, professional 3-paragraph cover letter tailored to {company} and the {job_title} position.
+"""
+
+        response = client.chat.completions.create(
+            model=self._model_name,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are an elite career strategist and ATS optimization expert assisting job seekers. Respond strictly in valid JSON matching the schema.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_completion_tokens=1500,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "tailored_application",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "tailored_bullets": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "3-4 actionable, high-impact resume bullet points.",
+                            },
+                            "cover_letter_draft": {
+                                "type": "string",
+                                "description": "3-paragraph tailored cover letter."
+                            },
+                        },
+                        "required": ["tailored_bullets", "cover_letter_draft"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        )
+        content = response.choices[0].message.content or {}
+        return json.loads(content)
+
+    def _fallback_generation(self, application: JobApplication, resume: Resume) -> dict[str, Any]:
+        """Deterministic keyword-based generation when no API key is present or on network error."""
+        job_tokens = set(re.findall(r"[a-zA-Z0-9\+\#\.]{3,}", application.description.lower()))
+        resume_tokens = set(resume.get_clean_tokens())
+        missing = [t for t in list(job_tokens - resume_tokens)[:5] if len(t) > 3]
+
+        keywords_phrase = ", ".join(missing[:3]) if missing else "scalable web architecture"
+
+        return {
+            "tailored_bullets": [
+                f"Spearheaded implementation of {keywords_phrase} initiatives, improving system reliability across production environments.",
+                f"Collaborated with engineering peers at target scale, aligning {application.job_title} deliverables with core business metrics.",
+                f"Optimized application workflows and unit test coverage, reducing cycle time and deployment overhead.",
+            ],
+            "cover_letter_draft": (
+                f"Dear Hiring Team at {application.company_name or 'your organization'},\n\n"
+                f"I am writing to express my strong interest in the {application.job_title} position. "
+                f"With a solid background in software engineering and hands-on experience in modern application "
+                f"development, I am confident in my ability to immediately contribute to your team's engineering goals.\n\n"
+                f"Reviewing your requirements, my technical skills and proactive problem-solving align closely with "
+                f"the needs of this role. I look forward to discussing how my experience will add value to {application.company_name or 'your team'}.\n\n"
+                f"Sincerely,\nCandidate"
+            ),
+        }
+
     def execute(self, application: JobApplication, resume: Resume | None = None) -> dict[str, Any]:
-        if not self.validate_input(application) or resume is None:
-            raise ValueError("Valid JobApplication and Resume are required for keyword audit.")
+        if not self.validate_input(application) or resume is None or not resume.validate():
+            raise ValueError("Valid JobApplication and Resume are required for tailoring.")
+
+
+        if self._api_key:
+            try:
+                llm_output = self._generate_with_llm(
+                    job_title=application.job_title,
+                    company=application.company_name or "Target Employer",
+                    description=application.description,
+                    resume_text=resume.raw_text,
+                )
+                return self._format_result(
+                    {
+                        "model": self._model_name,
+                        "tailored_bullets": llm_output.get("tailored_bullets", []),
+                        "cover_letter_draft": llm_output.get("cover_letter_draft", ""),
+                    }
+                )
+            except (OpenAIError, Exception) as exc:
+                print(f"DEBUG AI TAILOR ERROR: {type(exc).__name__} -> {exc}")
+                logger.warning("OpenAI API call failed; falling back to rule-based engine: %s", exc)
+
+
+        fallback = self._fallback_generation(application, resume)
 
         return self._format_result(
             {
-                "model": self._model_name,
-                "schema": self._build_structured_schema(),
-                "tailored_bullets": [
-                    f"Aligned experience from '{resume.title}' to target role '{application.job_title}'.",
-                ],
-                "cover_letter_draft": f"Dear Hiring Team at {application.company_name or 'your organization'}, ...",
+                "model": "rule-based-fallback",
+                "tailored_bullets": fallback.get("tailored_bullets", []),
+                "cover_letter_draft": fallback.get("cover_letter_draft", ""),
             }
         )
 
@@ -147,9 +265,65 @@ class AITailorService(BaseOptimizationService):
 class ResearchWorkerService(BaseOptimizationService):
     """Creates interview prep cheat sheets"""
 
-    def __init__(self, cache_ttl_days: int = 7, timeout_sec: int = 15) -> None:
+    def __init__(
+            self,
+            api_key: str | None = None,
+            model_name: str | None = None,
+            cache_ttl_days: int = 7,
+            timeout_sec: int = 25) -> None:
         super().__init__(service_name="ResearchWorkerService", timeout_sec=timeout_sec)
+        self._api_key = api_key
+        self._model_name = model_name
         self._cache_ttl_days: int = cache_ttl_days
+
+    def generate_interview_intel(self, company_name: str, job_title: str, description: str) -> dict[str, Any]:
+        if self._api_key:
+            try:
+                client = OpenAI(api_key=self._api_key, timeout=self.timeout_sec)
+                prompt = f"""You are an executive tech recruiter preparing a senior candidate for an interview.
+Target Employer: {company_name}
+Target Role: {job_title}
+Job Posting Description:
+{description[:3000]}
+
+Provide:
+1. news_summary: A 2-sentence strategic summary of the company's technical domain and focus.
+2. talking_points: 3 strategic talking points the candidate should emphasize during technical interviews.
+3. prep_questions: 4 insightful, high-yield questions for the candidate to ask the engineering hiring manager.
+"""
+
+                response = client.chat.completions.create(
+                    model_name=self._model_name,
+                    messages=[
+                        {"role": "system", "content": "Respond strictly in valid JSON"},
+                        {"role": "user", "content": prompt},
+                    ],
+                    max_completion_tokens=1500,
+                    response_format={"type": "json_object"},
+                )
+                data = json.loads(response.choices[0].message.content)
+                return {
+                    "news_summary": data.get("news_summary", f"Strategic profile for {company_name}."),
+                    "talking_points": data.get("talking_points", []),
+                    "prep_questions": data.get("prep_questions", []),
+                }
+            except Exception as exc:
+                logger.warning("Dossier LLM call failed, using fallback: %s", exc)
+
+        return {
+            "news_summary": f"Target intelligence profile compiled for {company_name} targeting the {job_title} position.",
+            "talking_points": [
+                f"Highlight prior system design and reliability experience relevant to {job_title}.",
+                "Demonstrate hands-on testing rigor, containerized deployment, and CI/CD pipelines.",
+                "Emphasize cross-functional communication between engineering, product, and QA.",
+            ],
+            "prep_questions": [
+                f"What are the highest-priority milestones for the {job_title} in the first 90 days?",
+                f"How does the engineering team at {company_name} balance technical debt with feature delivery?",
+                "Can you walk me through the team's typical deployment cycle and incident post-mortem culture?",
+                "What architectural decisions or stack migrations is the team evaluating this year?",
+            ],
+        }
 
     def trigger_on_interview(self, company: Company) -> CompanyResearch:
         return CompanyResearch(
