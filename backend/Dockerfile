@@ -1,5 +1,4 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
-LABEL authors="ronbu"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -22,4 +21,30 @@ RUN uv sync --no-dev
 
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uv run alembic upgrade head &amp;&amp; uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

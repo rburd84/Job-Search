@@ -1,4 +1,5 @@
 import os
+from pydantic import model_validator
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,7 +10,7 @@ try:
         debug: bool = True
 
         database_url: str = "postgresql+asyncpg://jobcrm:jobcrm_dev_password@localhost:5432/jobcrm_db"
-        alembic_database_url: str = "postgresql+asyncpg://jobcrm:jobcrm_dev_password@localhost:5432/jobcrm_db"
+        alembic_database_url: str = ""
 
         jwt_secret_key: str = "dev-secret-change-me-in-production-min-32-chars"
         jwt_algorithm: str = "HS256"
@@ -21,6 +22,32 @@ try:
         openai_model: str = "gpt-6-luna"
 
         model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+        @model_validator(mode="after")
+        def normalize_database_urls(self) -> "Settings":
+            raw_db = self.database_url
+            if raw_db.startswith("postgres://"):
+                raw_db = "postgresql://" + raw_db[len("postgres://"):]
+
+            if raw_db.startswith("postgresql://"):
+                self.database_url = "postgresql+asyncpg://" + raw_db[len("postgresql://"):]
+
+            if not self.alembic_database_url:
+                if self.database_url.startswith("postgresql+asyncpg://"):
+                    self.alembic_database_url = (
+                            "postgresql+psycopg://" + self.database_url[len("postgresql+asyncpg://"):]
+                    )
+                else:
+                    self.alembic_database_url = self.database_url
+            elif self.alembic_database_url.startswith("postgres://"):
+                self.alembic_database_url = (
+                        "postgresql+psycopg://" + self.alembic_database_url[len("postgres://"):]
+                )
+            elif self.alembic_database_url.startswith("postgresql://"):
+                self.alembic_database_url = (
+                        "postgresql+psycopg://" + self.alembic_database_url[len("postgresql://"):]
+                )
+            return self
 
         @property
         def cors_origins(self) -> list[str]:
@@ -48,7 +75,7 @@ except ImportError:
         allowed_origins: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
 
         openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-        openai_model: str = "gpt-6-luna"
+        openai_model: str = os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
         @property
         def cors_origins(self) -> list[str]:
