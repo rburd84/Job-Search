@@ -15,7 +15,6 @@ RUN uv sync --no-install-project --no-dev
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
-COPY tests ./tests
 
 RUN uv sync --no-dev
 
