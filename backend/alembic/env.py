@@ -1,7 +1,7 @@
 from logging.config import fileConfig
 from alembic import context
 
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, create_engine
 
 from app.core.config import settings
 from app.models.models import BaseModel
@@ -32,7 +32,7 @@ def run_migrations_online() -> None:
     if not settings.alembic_database_url:
         raise RuntimeError("ALEMBIC_DATABASE_URL / DATABASE_URL is empty.")
 
-    connectable = engine_from_config(
+    connectable = create_engine(
         settings.alembic_database_url,
         poolclass=pool.NullPool,
     )
