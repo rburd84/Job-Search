@@ -7,7 +7,7 @@ import {OptimizationDrawer} from '../components/OptimizationDrawer';
 import {AddJobModal} from '../components/AddJobModal';
 // import {ResumeModal} from '../components/ResumeModal';
 import {ResumeManagerModal} from '../components/ResumeManagerModal';
-import {AddApplicationModal} from '../components/AddApplicationModal';
+// import {AddApplicationModal} from '../components/AddApplicationModal';
 import {EditApplicationModal} from '../components/EditApplicationModal';
 import {
     AlertCircle,

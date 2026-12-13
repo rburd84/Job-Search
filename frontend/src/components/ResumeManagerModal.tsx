@@ -5,7 +5,6 @@ import {
   FileText,
   Plus,
   Trash2,
-  CheckCircle2,
   X,
   AlertCircle,
   Loader2,
