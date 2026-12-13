@@ -29,9 +29,11 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    if not settings.alembic_database_url:
+        raise RuntimeError("ALEMBIC_DATABASE_URL / DATABASE_URL is empty.")
+
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+        settings.alembic_database_url,
         poolclass=pool.NullPool,
     )
 
