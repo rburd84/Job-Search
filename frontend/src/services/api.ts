@@ -176,7 +176,7 @@ export const crmApi = {
 
     async createResume(payload: { title: string; raw_text: string; is_primary?: boolean }): Promise<Resume> {
         const token = localStorage.getItem('token');
-        const res = await fetch(`${API_BASE}/resumes`, {
+        const res = await fetch(`${API_BASE}/resumes/`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
