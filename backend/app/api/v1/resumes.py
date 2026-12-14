@@ -15,7 +15,7 @@ from app.domain.entities import Resume
 from app.models.models import Resume as ResumeModel
 from app.schemas.resumes import ResumeCreateRequest, ResumeResponse, ResumeUpdateRequest
 
-router = APIRouter(prefix="/resumes/", tags=["Resumes"])
+router = APIRouter(prefix="/resumes", tags=["Resumes"])
 
 def extract_text_from_docx_bytes(content: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(content)) as docx_zip:
