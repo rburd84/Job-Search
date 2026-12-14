@@ -15,7 +15,7 @@ from app.domain.entities import Resume
 from app.models.models import Resume as ResumeModel
 from app.schemas.resumes import ResumeCreateRequest, ResumeResponse, ResumeUpdateRequest
 
-router = APIRouter(prefix="/resumes", tags=["Resumes"])
+router = APIRouter(prefix="/resumes/", tags=["Resumes"])
 
 def extract_text_from_docx_bytes(content: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(content)) as docx_zip:
@@ -89,7 +89,7 @@ async def list_resumes(
     return [ResumeResponse.model_validate(res) for res in results]
 
 
-@router.get("/{resume_id}", response_model=ResumeResponse)
+@router.get("/{resume_id}/", response_model=ResumeResponse)
 async def get_resume(
         resume_id: UUID,
         claims: dict = Depends(get_current_user_claims),
@@ -102,7 +102,7 @@ async def get_resume(
     return ResumeResponse.model_validate(resume)
 
 
-@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{resume_id}/", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_resume(
         resume_id: UUID,
         claims: dict = Depends(get_current_user_claims),
@@ -116,7 +116,7 @@ async def delete_resume(
     await db.commit()
 
 
-@router.patch(("/{resume_id}/primary"), response_model=ResumeResponse)
+@router.patch(("/{resume_id}/primary/"), response_model=ResumeResponse)
 async def set_primary_resume(
         resume_id: UUID,
         claims: dict = Depends(get_current_user_claims),
@@ -147,7 +147,7 @@ async def set_primary_resume(
     return ResumeResponse.model_validate(resume)
 
 
-@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{resume_id}/", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_resume(
         resume_id: UUID,
         claims: dict = Depends(get_current_user_claims),
@@ -171,7 +171,7 @@ async def delete_resume(
     await db.commit()
 
 
-@router.patch("/{resume_id}", response_model=ResumeResponse)
+@router.patch("/{resume_id}/", response_model=ResumeResponse)
 async def update_resume(
         resume_id: UUID,
         payload: ResumeUpdateRequest,
@@ -221,7 +221,7 @@ async def update_resume(
     return ResumeResponse.model_validate(model_resume)
 
 
-@router.post("/parse-document")
+@router.post("/parse-document/")
 async def parse_resume_document(
         file: UploadFile = File(...),
         claims: dict = Depends(get_current_user_claims),
