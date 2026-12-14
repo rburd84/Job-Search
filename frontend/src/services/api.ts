@@ -167,7 +167,7 @@ export const crmApi = {
     },
 
     async getResumes(): Promise<Resume[]> {
-        const res = await fetch(`${API_BASE}/resumes`, {
+        const res = await fetch(`${API_BASE}/resumes/`, {
             headers: getAuthHeaders(),
         });
         if (!res.ok) throw new Error('Failed to get resumes');
