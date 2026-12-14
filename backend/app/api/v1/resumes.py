@@ -77,6 +77,7 @@ async def create_resume(
     return ResumeResponse.model_validate(model_resume)
 
 
+@router.get("", response_model=list[ResumeResponse])
 @router.get("/", response_model=list[ResumeResponse])
 async def list_resumes(
         claims: dict = Depends(get_current_user_claims),
