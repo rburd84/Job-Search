@@ -152,7 +152,6 @@ export const Dashboard: React.FC<DashboardProps> = ({onLogout}) => {
                             <span>Sign Out</span>
                         </button>
                     )}
-                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Sprint 2</span>
                 </div>
             </nav>
 
